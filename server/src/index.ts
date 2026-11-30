@@ -1,4 +1,4 @@
-import "./env";
+import { emailEnabled } from "./env";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
@@ -28,7 +28,9 @@ const candidateStaticDirs = [
 const staticDir = candidateStaticDirs.find((dir) => fs.existsSync(dir));
 
 if (staticDir) {
-  const index = fs.readFileSync(path.join(staticDir, "index.html"), "utf8")
+  const index = fs
+    .readFileSync(path.join(staticDir, "index.html"), "utf8")
+    .replace('data-email-enabled="true"', () => `data-email-enabled="${emailEnabled}"`)
     .replace('<base href="/"', () => '<base href="' + escapeHtml(basePath + "/") + '"');
   site.get("/index.html", (_req, res) => res.type("html").send(index));
   site.use(express.static(staticDir, { index: false, redirect: false }));

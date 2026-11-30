@@ -1,3 +1,4 @@
+import { emailEnabled } from "@/lib/capabilities";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -36,12 +37,16 @@ export default function LoginPage() {
       title="Sign in"
       description="Track certificate expiry across all your domains."
       footer={
-        <>
-          No account yet?{" "}
-          <Link to="/signup" className={authLinkClass}>
-            Create one
-          </Link>
-        </>
+        emailEnabled ? (
+          <>
+            No account yet?{" "}
+            <Link to="/signup" className={authLinkClass}>
+              Create one
+            </Link>
+          </>
+        ) : (
+          "Contact your administrator for account access."
+        )
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -63,26 +68,30 @@ export default function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           aside={
-            <Link
-              to="/forgot-password"
-              className="text-[13px] font-normal text-zinc-500 hover:text-zinc-900"
-            >
-              Forgot password?
-            </Link>
+            emailEnabled && (
+              <Link
+                to="/forgot-password"
+                className="text-[13px] font-normal text-zinc-500 hover:text-zinc-900"
+              >
+                Forgot password?
+              </Link>
+            )
           }
         />
         <button type="submit" disabled={loading} className="btn btn-primary h-10 w-full">
           {loading ? "Signing in…" : "Sign in"}
         </button>
-        <p className="text-center text-[13px] text-zinc-500">
-          Didn&apos;t get the verification email?{" "}
-          <Link
-            to={`/verify-email${email ? `?email=${encodeURIComponent(email)}` : ""}`}
-            className={authLinkClass}
-          >
-            Resend it
-          </Link>
-        </p>
+        {emailEnabled && (
+          <p className="text-center text-[13px] text-zinc-500">
+            Didn&apos;t get the verification email?{" "}
+            <Link
+              to={`/verify-email${email ? `?email=${encodeURIComponent(email)}` : ""}`}
+              className={authLinkClass}
+            >
+              Resend it
+            </Link>
+          </p>
+        )}
       </form>
     </AuthLayout>
   );

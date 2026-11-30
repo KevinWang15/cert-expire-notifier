@@ -1,3 +1,4 @@
+import { emailEnabled } from "../env";
 import type { WebhookTarget } from "@prisma/client";
 import prisma from "../prisma";
 import { sendTrackedEmail, type TrackedEmailPayload } from "./emailService";
@@ -39,7 +40,7 @@ export async function sendNotification(payload: NotificationPayload, onlyWebhook
   if (!onlyWebhook && !user) throw new Error("Notification user not found");
   const webhookPayload = buildWebhookPayload(payload, requestedAt);
   const tasks = [
-    ...(user?.notificationEmailEnabled
+    ...(emailEnabled && user?.notificationEmailEnabled
       ? [
           {
             channel: "EMAIL" as const,

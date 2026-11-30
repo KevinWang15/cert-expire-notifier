@@ -16,3 +16,5 @@ if (process.env.NODE_ENV === "production") {
     throw new Error("PUBLIC_APP_URL must be a valid absolute URL in production");
   }
 }
+
+export const emailEnabled = process.env.EMAIL_ENABLED !== "false";

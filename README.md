@@ -4,6 +4,8 @@ SSL certificate monitoring dashboard with email verification, password recovery,
 
 In production, `PUBLIC_APP_URL` can include a path prefix. Forward that prefix intact to the app. The same image serves the UI, assets, API, and email links at that path.
 
+Set `EMAIL_ENABLED=false` for administrator-provisioned accounts and webhook-only delivery. Create each user in MySQL with a normalized email, a bcrypt password hash (cost 12), `emailVerifiedAt` set, and `notificationEmailEnabled=false`. Self-registration and email-based recovery are disabled in this mode.
+
 ## Stack
 
 - Frontend: Vite + React + TypeScript + Tailwind (`client`)

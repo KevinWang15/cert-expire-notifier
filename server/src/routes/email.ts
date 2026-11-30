@@ -1,3 +1,4 @@
+import { emailEnabled } from "../env";
 import { Router, Response } from "express";
 import { authMiddleware, AuthRequest } from "../middleware/auth";
 import { rateLimit } from "../middleware/rateLimit";
@@ -77,7 +78,7 @@ async function buildUpcomingCertificateEmailResponse(userId: number) {
     };
   }
 
-  if (!user.notificationEmailEnabled && user.webhookTargets.length === 0) {
+  if ((!emailEnabled || !user.notificationEmailEnabled) && user.webhookTargets.length === 0) {
     return {
       settings,
       nextRunAt: null,
@@ -273,6 +274,10 @@ router.get("/pending", async (req: AuthRequest, res: Response) => {
 
 // Send a test email to the current user
 router.post("/test", testEmailRateLimit, async (req: AuthRequest, res: Response) => {
+  if (!emailEnabled) {
+    res.status(403).json({ error: "Email delivery is disabled" });
+    return;
+  }
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.userId },
