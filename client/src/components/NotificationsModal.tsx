@@ -1,5 +1,5 @@
 import { emailEnabled } from "@/lib/capabilities";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Mail, Plus, RefreshCw, Save, Webhook } from "lucide-react";
 import type {
   NotificationHistoryEntry,
@@ -13,6 +13,7 @@ import { formatDate } from "@/lib/utils";
 import { Modal } from "./Modal";
 
 interface Props {
+  alertWindowEditor: ReactNode;
   open: boolean;
   onClose: () => void;
 }
@@ -79,7 +80,7 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Request failed";
 }
 
-export function NotificationsModal({ open, onClose }: Props) {
+export function NotificationsModal({ open, onClose, alertWindowEditor }: Props) {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [entries, setEntries] = useState<NotificationHistoryEntry[]>([]);
   const [tab, setTab] = useState<"targets" | "history">("targets");
@@ -235,6 +236,7 @@ export function NotificationsModal({ open, onClose }: Props) {
             {error || message}
           </p>
         ) : null}
+        {tab === "targets" && alertWindowEditor}
         {tab === "targets" ? (
           <div className="space-y-4">
             {!settings ? (

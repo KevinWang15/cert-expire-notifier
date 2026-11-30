@@ -1,3 +1,4 @@
+import { evaluateCertificateAlerts } from "../services/evaluateCertificateAlerts";
 import { emailEnabled } from "../env";
 import { Router, Response } from "express";
 import { authMiddleware, AuthRequest } from "../middleware/auth";
@@ -228,10 +229,14 @@ router.put("/settings", async (req: AuthRequest, res: Response) => {
     const user = await prisma.user.update({
       where: { id: req.userId },
       data: { notificationThresholdDays },
-      select: { notificationThresholdDays: true },
+      select: { id: true, notificationThresholdDays: true },
     });
 
-    res.json({ settings: buildNotificationSettings(user.notificationThresholdDays) });
+    const evaluation = await evaluateCertificateAlerts(user.id).catch((error) => {
+      console.error("Certificate alert evaluation after settings update failed:", error);
+      return "evaluation_failed";
+    });
+    res.json({ settings: buildNotificationSettings(user.notificationThresholdDays), evaluation });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Invalid notification settings";
     console.error("Update email settings error:", err);

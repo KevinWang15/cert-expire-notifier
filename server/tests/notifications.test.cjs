@@ -189,3 +189,50 @@ test("operator exceptions match only the exact private receiver", () => {
     else process.env.WEBHOOK_ALLOWED_PRIVATE_URLS = previous;
   }
 });
+
+test("window changes immediately re-evaluate stored results and racing checks send once", async (t) => {
+  const { evaluateCertificateAlerts } = require("../src/services/evaluateCertificateAlerts");
+  const notifications = require("../src/services/notificationService");
+  const certificates = require("../src/services/certificateNotifications");
+  const domains = [
+    {
+      domain: "window.example",
+      certExpiresAt: new Date(Date.now() + 26 * 86400000),
+      notes: null,
+      certError: null,
+      certIp: null,
+    },
+  ];
+  let days = 20;
+  let sends = 0;
+  const store = require("../src/prisma");
+  const original = store.default;
+  t.after(() => {
+    store.default = original;
+  });
+  store.default = {
+    user: {
+      findUnique: async ({ where }) => ({
+        id: where.id,
+        name: "Fixture",
+        email: "test@example.test",
+        emailVerifiedAt: new Date(),
+        notificationThresholdDays: days,
+        domains,
+      }),
+    },
+  };
+  t.mock.method(certificates, "hasSentCertificateNotificationToday", async () => sends > 0);
+  t.mock.method(notifications, "sendNotification", async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+    sends++;
+    return { sent: true };
+  });
+  assert.equal(await evaluateCertificateAlerts(1), "not_due");
+  days = 30;
+  assert.deepEqual(
+    await Promise.all([evaluateCertificateAlerts(1), evaluateCertificateAlerts(1)]),
+    ["sent", "already_sent"],
+  );
+  assert.equal(sends, 1);
+});

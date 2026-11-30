@@ -642,6 +642,7 @@ export default function DashboardPage() {
   const [emailSummary, setEmailSummary] = useState<EmailHistorySummary | null>(null);
   const [emailHistoryLoading, setEmailHistoryLoading] = useState(true);
   const [emailSettings, setEmailSettings] = useState<NotificationSettings | null>(null);
+  const [windowFeedback, setWindowFeedback] = useState("");
   const [thresholdInput, setThresholdInput] = useState("");
   const [upcomingEmails, setUpcomingEmails] = useState<UpcomingEmailPlan[]>([]);
   const [nextEmailRunAt, setNextEmailRunAt] = useState<string | null>(null);
@@ -879,9 +880,12 @@ export default function DashboardPage() {
 
   const saveNotificationThreshold = async (value: number | null) => {
     setSettingsSaving(true);
-    setConfigActionResult(null);
+    setWindowFeedback("");
     try {
-      const data = await api.put<{ settings: NotificationSettings }>("/email/settings", {
+      const data = await api.put<{
+        settings: NotificationSettings;
+        evaluation: "not_due" | "already_sent" | "sent" | "undelivered" | "evaluation_failed";
+      }>("/email/settings", {
         notificationThresholdDays: value,
       });
       setEmailSettings(data.settings);
@@ -889,18 +893,17 @@ export default function DashboardPage() {
       if (showEmailDebug) {
         await fetchEmailSchedule();
       }
-      setConfigActionResult({
-        type: "success",
-        message:
-          data.settings.userThresholdDays === null
-            ? `Using the admin default ${data.settings.adminDefaultThresholdDays}-day notification window.`
-            : `Using your ${data.settings.userThresholdDays}-day notification window.`,
-      });
+      const messages = {
+        not_due: "Saved. No certificate alert is due.",
+        already_sent: "Saved. A certificate alert has already been sent today.",
+        sent: "Saved. A certificate alert was sent.",
+        undelivered:
+          "Saved. An alert is due, but no target received it. Check your targets and delivery history.",
+        evaluation_failed: "Saved. The immediate check failed. The scheduler will try again.",
+      };
+      setWindowFeedback(messages[data.evaluation]);
     } catch (err: unknown) {
-      setConfigActionResult({
-        type: "error",
-        message: getErrorMessage(err, "Failed to save notification settings"),
-      });
+      setWindowFeedback(getErrorMessage(err, "Failed to save notification settings"));
     } finally {
       setSettingsSaving(false);
     }
@@ -913,15 +916,12 @@ export default function DashboardPage() {
       return;
     }
 
-    const parsed = Number.parseInt(trimmed, 10);
+    const parsed = Number(trimmed);
     const min = emailSettings?.minThresholdDays ?? 1;
     const max = emailSettings?.maxThresholdDays ?? 365;
 
     if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-      setConfigActionResult({
-        type: "error",
-        message: `Enter a whole number between ${min} and ${max} days.`,
-      });
+      setWindowFeedback(`Enter a whole number between ${min} and ${max} days.`);
       return;
     }
 
@@ -1523,6 +1523,64 @@ export default function DashboardPage() {
       : null,
   ].filter((toast) => toast !== null);
 
+  const alertWindowEditor = (
+    <form
+      className="grid gap-2 rounded-lg border border-zinc-200 p-3.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleSaveNotificationThreshold();
+      }}
+    >
+      <label
+        className="text-sm font-medium"
+        htmlFor={notificationsOpen ? "notification-window" : "debug-window"}
+      >
+        Days before expiry to alert
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <input
+          id={notificationsOpen ? "notification-window" : "debug-window"}
+          type="number"
+          step="1"
+          min={emailSettings?.minThresholdDays ?? 1}
+          max={emailSettings?.maxThresholdDays ?? 365}
+          value={thresholdInput}
+          onChange={(event) => setThresholdInput(event.target.value)}
+          placeholder={String(emailSettings?.adminDefaultThresholdDays ?? 30)}
+          className="field w-24"
+          disabled={!emailSettings || settingsSaving}
+        />
+        <button
+          className="btn btn-primary btn-sm"
+          type="submit"
+          disabled={!emailSettings || settingsSaving}
+        >
+          {settingsSaving ? "Saving…" : "Save"}
+        </button>
+        <button
+          className="btn btn-secondary btn-sm"
+          type="button"
+          disabled={settingsSaving || emailSettings?.userThresholdDays == null}
+          onClick={() => void saveNotificationThreshold(null)}
+        >
+          Use default
+        </button>
+      </div>
+      {emailSettings && (
+        <p className="text-xs text-zinc-600">
+          {emailSettings.userThresholdDays === null ? "Using the default" : "Your alert window"}:{" "}
+          {emailSettings.effectiveThresholdDays} days. Saving checks your latest certificate results
+          immediately.
+        </p>
+      )}
+      {windowFeedback && (
+        <p role="status" className="text-sm text-zinc-700">
+          {windowFeedback}
+        </p>
+      )}
+    </form>
+  );
+
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-950">
       <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/80 backdrop-blur-md supports-[backdrop-filter]:bg-white/70">
@@ -1597,7 +1655,11 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <NotificationsModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
+      <NotificationsModal
+        alertWindowEditor={alertWindowEditor}
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+      />
 
       {toasts.length ? (
         <div className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:left-auto">
@@ -1697,60 +1759,7 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              <div className="mt-4 rounded-md border border-zinc-200 bg-zinc-50 p-4">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <p className="text-[13px] font-medium text-zinc-500">Alert window</p>
-                    <p className="mt-1 text-sm text-zinc-600">
-                      Admin default: {emailSettings?.adminDefaultThresholdDays ?? 30} days ·
-                      Effective:{" "}
-                      <span className="font-semibold text-zinc-950">
-                        {emailSettings?.effectiveThresholdDays ?? 30} days
-                      </span>
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-white px-2 py-1 text-[11px] font-medium text-zinc-500 ring-1 ring-zinc-200">
-                    {emailSettings?.userThresholdDays === null ||
-                    emailSettings?.userThresholdDays === undefined
-                      ? "using default"
-                      : "custom override"}
-                  </span>
-                </div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-                  <input
-                    type="number"
-                    min={emailSettings?.minThresholdDays ?? 1}
-                    max={emailSettings?.maxThresholdDays ?? 365}
-                    value={thresholdInput}
-                    onChange={(event) => setThresholdInput(event.target.value)}
-                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-sm outline-none focus:ring-4 focus:ring-zinc-200"
-                    placeholder={`Leave blank for default (${emailSettings?.adminDefaultThresholdDays ?? 30})`}
-                    aria-label="Override days before expiry notification"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSaveNotificationThreshold}
-                    disabled={settingsSaving || emailScheduleLoading}
-                    className="rounded-md bg-zinc-950 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
-                  >
-                    {settingsSaving ? "Saving" : "Save"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => saveNotificationThreshold(null)}
-                    disabled={
-                      settingsSaving || emailScheduleLoading || !emailSettings?.userThresholdDays
-                    }
-                    className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
-                  >
-                    Use default
-                  </button>
-                </div>
-                <p className="mt-2 text-xs text-zinc-500">
-                  Leave the field blank to inherit the admin-managed default from
-                  CERT_EXPIRY_THRESHOLD_DAYS.
-                </p>
-              </div>
+              {!notificationsOpen && alertWindowEditor}
 
               <div className="mt-4 overflow-hidden rounded-md border border-zinc-200 bg-white">
                 <div className="flex items-center justify-between gap-3 border-b border-zinc-100 bg-zinc-50 px-3 py-2">
