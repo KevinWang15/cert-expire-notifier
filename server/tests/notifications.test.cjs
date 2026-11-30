@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { test, after } = require("node:test");
 const {
+  isApprovedPrivateWebhook,
   expandWebhookTemplate,
   renderWebhookBody,
   isPublicWebhookAddress,
@@ -168,4 +169,20 @@ test("certificate text includes expiry, failed checks and notes; short text reta
   assert.equal(webhook.text, email.text);
   assert.equal(webhook.shortText, email.shortText);
   assert.deepEqual(webhook.details, email.domainNames);
+});
+
+test("operator exceptions match only the exact private receiver", () => {
+  const previous = process.env.WEBHOOK_ALLOWED_PRIVATE_URLS;
+  try {
+    process.env.WEBHOOK_ALLOWED_PRIVATE_URLS = "https://receiver.local:8443/hook";
+    assert.equal(isApprovedPrivateWebhook("https://receiver.local:8443/hook"), true);
+    for (const url of [
+      "http://receiver.local:8443/hook", "https://receiver.local/hook",
+      "https://receiver.local:8443/other", "https://receiver.local:8443/hook?x=1",
+      "https://other.local:8443/hook",
+    ]) assert.equal(isApprovedPrivateWebhook(url), false);
+  } finally {
+    if (previous === undefined) delete process.env.WEBHOOK_ALLOWED_PRIVATE_URLS;
+    else process.env.WEBHOOK_ALLOWED_PRIVATE_URLS = previous;
+  }
 });

@@ -7,7 +7,7 @@ import App from "./App";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={new URL(document.baseURI).pathname}>
       <AuthProvider>
         <App />
       </AuthProvider>

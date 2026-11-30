@@ -2,6 +2,8 @@
 
 SSL certificate monitoring dashboard with email verification, password recovery, certificate alerts over email and webhooks, and delivery history.
 
+In production, `PUBLIC_APP_URL` can include a path prefix. Forward that prefix intact to the app. The same image serves the UI, assets, API, and email links at that path.
+
 ## Stack
 
 - Frontend: Vite + React + TypeScript + Tailwind (`client`)
@@ -114,7 +116,7 @@ Templates support these variables in the URL, header values, and body:
 
 For example, use `https://example.com/notify?message=$SHORT_TEXT` for a GET receiver, or `{"msgtype":"text","text":{"content":"$SHORT_TEXT"}}` for a WeChat-style JSON receiver. Each substituted URL value uses `encodeURIComponent`, so slashes, ampersands, newlines, and Unicode remain within their component. Valid JSON templates expand string values and automatically escape quotes, backslashes, and newlines; plain text templates expand directly. Without a custom Content-Type header, rendered JSON uses `application/json` and other bodies use `text/plain; charset=utf-8`.
 
-Requests have a ten-second deadline and accept only HTTP 2xx responses. Redirects are not followed. Private and reserved destinations are blocked by default, including DNS results. Set `WEBHOOK_ALLOW_PRIVATE_IPS=true` for trusted receivers on your private network. Config exports include notification settings and webhook credentials; older exports preserve existing notification settings when imported.
+Requests have a ten-second deadline and accept only HTTP 2xx responses. Redirects are not followed. Private and reserved destinations are blocked by default, including DNS results. Set `WEBHOOK_ALLOWED_PRIVATE_URLS` to a whitespace-separated list of exact private receiver URLs. Each user creates and controls their own webhook targets. The legacy `WEBHOOK_ALLOW_PRIVATE_IPS=true` option grants unrestricted private network access to all webhook users. Config exports include notification settings and webhook credentials; older exports preserve existing notification settings when imported.
 
 Authenticated API routes:
 
