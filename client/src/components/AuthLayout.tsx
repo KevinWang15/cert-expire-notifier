@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Info, Loader2 } from "lucide-react";
 import { Logo } from "./Logo";
 
@@ -36,15 +36,23 @@ interface AuthFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   aside?: ReactNode;
 }
 
-export function AuthField({ label, aside, ...input }: AuthFieldProps) {
+export function AuthField({ label, aside, id, ...input }: AuthFieldProps) {
+  const fieldId = useId();
+  const inputId = id ?? fieldId;
   return (
-    <label className="block">
-      <span className="mb-1.5 flex items-center justify-between text-[13px] font-medium text-zinc-700">
-        {label}
+    <div className="grid gap-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={inputId} className="text-[13px] font-medium text-zinc-700">
+          {label}
+        </label>
         {aside}
-      </span>
-      <input {...input} className="field h-10" />
-    </label>
+      </div>
+      <input
+        {...input}
+        id={inputId}
+        className="field h-11 border-zinc-300 placeholder:text-zinc-500"
+      />
+    </div>
   );
 }
 

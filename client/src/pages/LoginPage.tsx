@@ -49,7 +49,7 @@ export default function LoginPage() {
         )
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="grid gap-4">
         {error ? <AuthAlert tone="error">{error}</AuthAlert> : null}
         <AuthField
           label="Email"
@@ -63,6 +63,7 @@ export default function LoginPage() {
         <AuthField
           label="Password"
           type="password"
+          placeholder="Enter your password"
           required
           autoComplete="current-password"
           value={password}
