@@ -1,15 +1,19 @@
-const API_BASE = "/api";
+const basePath = new URL(document.baseURI).pathname;
+export const API_BASE = basePath + "api";
+const loginPath = basePath + "login";
+// Preserve existing root installations while isolating sessions on shared origins.
+const tokenKey = basePath === "/" ? "token" : basePath + "token";
 
 function getToken(): string | null {
-  return localStorage.getItem("token");
+  return localStorage.getItem(tokenKey);
 }
 
 export function setToken(token: string): void {
-  localStorage.setItem("token", token);
+  localStorage.setItem(tokenKey, token);
 }
 
 export function clearToken(): void {
-  localStorage.removeItem("token");
+  localStorage.removeItem(tokenKey);
 }
 
 export function isAuthenticated(): boolean {
@@ -50,8 +54,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
     if (res.status === 401 && token && !path.startsWith("/auth/login")) {
       clearToken();
-      if (window.location.pathname !== "/login") {
-        window.location.href = "/login";
+      if (window.location.pathname !== loginPath) {
+        window.location.href = loginPath;
       }
     }
 

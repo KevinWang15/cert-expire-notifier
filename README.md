@@ -2,6 +2,10 @@
 
 SSL certificate monitoring dashboard with email verification, password recovery, certificate alerts over email and webhooks, and delivery history.
 
+In production, `PUBLIC_APP_URL` can include a path prefix. Forward that prefix intact to the app. The same image serves the UI, assets, API, and email links at that path.
+
+Set `EMAIL_ENABLED=false` for administrator-provisioned accounts and webhook-only delivery. Create each user in MySQL with a normalized email, a bcrypt password hash (cost 12), `emailVerifiedAt` set, and `notificationEmailEnabled=false`. Self-registration and email-based recovery are disabled in this mode.
+
 ## Stack
 
 - Frontend: Vite + React + TypeScript + Tailwind (`client`)
@@ -114,7 +118,7 @@ Templates support these variables in the URL, header values, and body:
 
 For example, use `https://example.com/notify?message=$SHORT_TEXT` for a GET receiver, or `{"msgtype":"text","text":{"content":"$SHORT_TEXT"}}` for a WeChat-style JSON receiver. Each substituted URL value uses `encodeURIComponent`, so slashes, ampersands, newlines, and Unicode remain within their component. Valid JSON templates expand string values and automatically escape quotes, backslashes, and newlines; plain text templates expand directly. Without a custom Content-Type header, rendered JSON uses `application/json` and other bodies use `text/plain; charset=utf-8`.
 
-Requests have a ten-second deadline and accept only HTTP 2xx responses. Redirects are not followed. Private and reserved destinations are blocked by default, including DNS results. Set `WEBHOOK_ALLOW_PRIVATE_IPS=true` for trusted receivers on your private network. Config exports include notification settings and webhook credentials; older exports preserve existing notification settings when imported.
+Requests have a ten-second deadline and accept only HTTP 2xx responses. Redirects are not followed. Private and reserved destinations are blocked by default, including DNS results. Set `WEBHOOK_ALLOWED_PRIVATE_URLS` to a whitespace-separated list of exact private receiver URLs. Each user creates and controls their own webhook targets. The legacy `WEBHOOK_ALLOW_PRIVATE_IPS=true` option grants unrestricted private network access to all webhook users. Config exports include notification settings and webhook credentials; older exports preserve existing notification settings when imported.
 
 Authenticated API routes:
 
@@ -143,7 +147,7 @@ Test sends require a verified account and are limited to five requests per user 
 | `PASSWORD_RESET_TOKEN_TTL_MINUTES`     | Password reset link lifetime, default `60`.                                                                                                                                                                                                                                                                                                                                                |
 | `CERT_CHECK_CRON`                      | Cron expression for cert checks and notifications, default hourly.                                                                                                                                                                                                                                                                                                                         |
 | `CERT_CHECK_IPV4_ONLY`                 | Use IPv4 only for certificate targets and proxy connections, default `true` (including when unset). Set `false` to allow IPv6.                                                                                                                                                                                                                                                             |
-| `CERT_EXPIRY_THRESHOLD_DAYS`           | Admin default expiry alert threshold, default `30`; users can override this in the dashboard.                                                                                                                                                                                                                                                                                              |
+| `CERT_EXPIRY_THRESHOLD_DAYS`           | Admin default expiry alert threshold, default `30`; users can override this under Notifications. Saving evaluates their latest stored certificate results immediately, with the same once-per-day delivery rule as the scheduler.                                                                                                                                                                                                                                                                                              |
 | `CERT_CHECK_PROXY_URLS`                | Optional retry proxies as comma/newline-separated URLs or a JSON array of `{ "type": "HTTPS" \| "SOCKS5", "url": "host:port", "basicAuthUsername": "...", "basicAuthPassword": "..." }`. Supports HTTP(S) and SOCKS URLs, including URL authentication; bare `host:port` defaults to HTTPS. Duplicate proxies are removed. After an initial direct failure, all routes retry concurrently. |
 | `WEBHOOK_ALLOW_PRIVATE_IPS`            | Allow webhook destinations on private/reserved networks, default `false`.                                                                                                                                                                                                                                                                                                                  |
 

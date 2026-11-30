@@ -1,3 +1,5 @@
+import { evaluateCertificateAlerts } from "../services/evaluateCertificateAlerts";
+import { emailEnabled } from "../env";
 import { Router, Response } from "express";
 import { authMiddleware, AuthRequest } from "../middleware/auth";
 import { rateLimit } from "../middleware/rateLimit";
@@ -77,7 +79,7 @@ async function buildUpcomingCertificateEmailResponse(userId: number) {
     };
   }
 
-  if (!user.notificationEmailEnabled && user.webhookTargets.length === 0) {
+  if ((!emailEnabled || !user.notificationEmailEnabled) && user.webhookTargets.length === 0) {
     return {
       settings,
       nextRunAt: null,
@@ -227,10 +229,14 @@ router.put("/settings", async (req: AuthRequest, res: Response) => {
     const user = await prisma.user.update({
       where: { id: req.userId },
       data: { notificationThresholdDays },
-      select: { notificationThresholdDays: true },
+      select: { id: true, notificationThresholdDays: true },
     });
 
-    res.json({ settings: buildNotificationSettings(user.notificationThresholdDays) });
+    const evaluation = await evaluateCertificateAlerts(user.id).catch((error) => {
+      console.error("Certificate alert evaluation after settings update failed:", error);
+      return "evaluation_failed";
+    });
+    res.json({ settings: buildNotificationSettings(user.notificationThresholdDays), evaluation });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Invalid notification settings";
     console.error("Update email settings error:", err);
@@ -273,6 +279,10 @@ router.get("/pending", async (req: AuthRequest, res: Response) => {
 
 // Send a test email to the current user
 router.post("/test", testEmailRateLimit, async (req: AuthRequest, res: Response) => {
+  if (!emailEnabled) {
+    res.status(403).json({ error: "Email delivery is disabled" });
+    return;
+  }
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.userId },

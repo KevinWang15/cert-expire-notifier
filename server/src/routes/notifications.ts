@@ -1,3 +1,4 @@
+import { emailEnabled } from "../env";
 import { Router, type Response } from "express";
 import prisma from "../prisma";
 import { authMiddleware, type AuthRequest } from "../middleware/auth";
@@ -57,7 +58,7 @@ router.get("/settings", async (req: AuthRequest, res: Response) => {
       return;
     }
     res.json({
-      email: { address: user.email, enabled: user.notificationEmailEnabled },
+      email: { address: user.email, enabled: emailEnabled && user.notificationEmailEnabled },
       webhooks: user.webhookTargets,
     });
   } catch (error) {
@@ -67,6 +68,10 @@ router.get("/settings", async (req: AuthRequest, res: Response) => {
 
 router.put("/email", async (req: AuthRequest, res: Response) => {
   try {
+    if (!emailEnabled && req.body?.enabled === true) {
+      res.status(403).json({ error: "Email delivery is disabled" });
+      return;
+    }
     if (typeof req.body?.enabled !== "boolean")
       throw new WebhookValidationError("Email enabled must be a boolean");
     const user = await prisma.user.update({
@@ -76,7 +81,7 @@ router.put("/email", async (req: AuthRequest, res: Response) => {
       },
       select: { email: true, notificationEmailEnabled: true },
     });
-    res.json({ address: user.email, enabled: user.notificationEmailEnabled });
+    res.json({ address: user.email, enabled: emailEnabled && user.notificationEmailEnabled });
   } catch (error) {
     handleError(error, res);
   }

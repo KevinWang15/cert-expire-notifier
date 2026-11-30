@@ -1,3 +1,4 @@
+import { emailEnabled } from "../env";
 import axios from "axios";
 import type { EmailLog, EmailPurpose } from "@prisma/client";
 import prisma from "../prisma";
@@ -35,14 +36,18 @@ function errorMessage(error: unknown): string {
 }
 
 export function isEmailConfigured(): boolean {
-  return Boolean(
-    process.env.ENGAGE_LAB_USERNAME &&
-    process.env.ENGAGE_LAB_API_KEY &&
-    process.env.ENGAGE_LAB_FROM_EMAIL,
+  return (
+    emailEnabled &&
+    Boolean(
+      process.env.ENGAGE_LAB_USERNAME &&
+      process.env.ENGAGE_LAB_API_KEY &&
+      process.env.ENGAGE_LAB_FROM_EMAIL,
+    )
   );
 }
 
 export async function sendEmail(payload: EmailPayload): Promise<void> {
+  if (!emailEnabled) throw new Error("Email is disabled on this deployment");
   const username = process.env.ENGAGE_LAB_USERNAME;
   const apiKey = process.env.ENGAGE_LAB_API_KEY;
   const fromEmail = process.env.ENGAGE_LAB_FROM_EMAIL;

@@ -1,3 +1,4 @@
+import { emailEnabled } from "../env";
 import { Router, Response } from "express";
 import prisma from "../prisma";
 import { authMiddleware, AuthRequest } from "../middleware/auth";
@@ -169,7 +170,10 @@ router.get("/export", async (req: AuthRequest, res: Response) => {
         notificationThresholdDays: user.notificationThresholdDays,
       },
       domains: user.domains,
-      notifications: { emailEnabled: user.notificationEmailEnabled, webhooks: user.webhookTargets },
+      notifications: {
+        emailEnabled: emailEnabled && user.notificationEmailEnabled,
+        webhooks: user.webhookTargets,
+      },
     });
   } catch (err) {
     console.error("Export config error:", err);
@@ -187,7 +191,7 @@ router.post("/import", async (req: AuthRequest, res: Response) => {
       if (notifications) {
         await tx.user.update({
           where: { id: req.userId },
-          data: { notificationEmailEnabled: notifications.emailEnabled },
+          data: { notificationEmailEnabled: emailEnabled && notifications.emailEnabled },
         });
         await tx.webhookTarget.deleteMany({ where: { userId: req.userId } });
         if (notifications.webhooks.length) {

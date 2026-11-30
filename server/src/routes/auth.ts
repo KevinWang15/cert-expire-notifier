@@ -1,3 +1,4 @@
+import { emailEnabled } from "../env";
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import prisma from "../prisma";
@@ -10,6 +11,16 @@ import { getPublicAppUrl } from "../utils/url";
 import { normalizeName } from "../utils/validation";
 
 const router = Router();
+if (!emailEnabled) {
+  router.post(
+    ["/signup", "/resend-verification", "/verify-email", "/forgot-password", "/reset-password"],
+    (_req, res) => {
+      res
+        .status(403)
+        .json({ error: "Accounts on this deployment are managed by an administrator" });
+    },
+  );
+}
 const EMAIL_VERIFICATION_TTL_MINUTES = parsePositiveInt(
   process.env.EMAIL_VERIFICATION_TOKEN_TTL_MINUTES,
   60 * 24,

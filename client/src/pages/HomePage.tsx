@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { API_BASE } from "../lib/api";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 type HealthResponse = {
@@ -15,7 +16,7 @@ export function HomePage() {
   useDocumentTitle();
 
   useEffect(() => {
-    fetch("/api/health")
+    fetch(API_BASE + "/health")
       .then(async (response) => {
         if (!response.ok) {
           throw new Error("HTTP " + response.status);

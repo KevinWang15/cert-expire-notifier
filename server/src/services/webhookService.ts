@@ -105,10 +105,17 @@ export function renderWebhookBody(template: string | null, payload: WebhookPaylo
   }
 }
 
+// The operator supplies exact receiver URLs. The expanded destination is checked at send time.
+export function isApprovedPrivateWebhook(url: string): boolean {
+  const allowed = (process.env.WEBHOOK_ALLOWED_PRIVATE_URLS ?? "").split(/\s+/).filter(Boolean);
+  return allowed.some((entry) => new URL(validateWebhookUrl(entry)).href === new URL(url).href);
+}
+
 export async function sendWebhook(target: WebhookTarget, payload: WebhookPayload): Promise<void> {
   const url = validateWebhookUrl(expandWebhookTemplate(target.url, payload, true));
   const hostname = new URL(url).hostname.replace(/^\[|\]$/g, "");
-  const allowPrivate = process.env.WEBHOOK_ALLOW_PRIVATE_IPS === "true";
+  const allowPrivate =
+    isApprovedPrivateWebhook(url) || process.env.WEBHOOK_ALLOW_PRIVATE_IPS === "true";
   if (!allowPrivate && isIP(hostname) && !isPublicWebhookAddress(hostname)) {
     throw new Error("Webhook destination is a private or reserved IP address");
   }

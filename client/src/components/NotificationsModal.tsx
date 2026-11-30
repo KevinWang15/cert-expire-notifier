@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { emailEnabled } from "@/lib/capabilities";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Mail, Plus, RefreshCw, Save, Webhook } from "lucide-react";
 import type {
   NotificationHistoryEntry,
@@ -12,6 +13,7 @@ import { formatDate } from "@/lib/utils";
 import { Modal } from "./Modal";
 
 interface Props {
+  alertWindowEditor: ReactNode;
   open: boolean;
   onClose: () => void;
 }
@@ -78,7 +80,7 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Request failed";
 }
 
-export function NotificationsModal({ open, onClose }: Props) {
+export function NotificationsModal({ open, onClose, alertWindowEditor }: Props) {
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [entries, setEntries] = useState<NotificationHistoryEntry[]>([]);
   const [tab, setTab] = useState<"targets" | "history">("targets");
@@ -234,35 +236,40 @@ export function NotificationsModal({ open, onClose }: Props) {
             {error || message}
           </p>
         ) : null}
+        {tab === "targets" && alertWindowEditor}
         {tab === "targets" ? (
           <div className="space-y-4">
             {!settings ? (
               <p className="text-sm text-zinc-500">Loading targets…</p>
             ) : (
               <>
-                <div className="flex items-start justify-between gap-3 rounded-lg border border-zinc-200 p-3.5">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2 text-sm font-medium text-zinc-900">
-                      <Mail className="h-4 w-4 text-zinc-500" />
-                      Email
-                    </p>
-                    <p className="mt-1 break-all text-sm text-zinc-500">{settings.email.address}</p>
-                    <p className="mt-1 text-xs text-zinc-500">
-                      Verification and password reset messages always use email.
-                    </p>
+                {emailEnabled && (
+                  <div className="flex items-start justify-between gap-3 rounded-lg border border-zinc-200 p-3.5">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-2 text-sm font-medium text-zinc-900">
+                        <Mail className="h-4 w-4 text-zinc-500" />
+                        Email
+                      </p>
+                      <p className="mt-1 break-all text-sm text-zinc-500">
+                        {settings.email.address}
+                      </p>
+                      <p className="mt-1 text-xs text-zinc-500">
+                        Verification and password reset messages always use email.
+                      </p>
+                    </div>
+                    <Switch
+                      label="Email notifications"
+                      checked={settings.email.enabled}
+                      disabled={busy}
+                      onChange={(enabled) => {
+                        void act(async () => {
+                          await api.put("/notifications/email", { enabled });
+                          return `Email notifications ${enabled ? "enabled" : "disabled"}.`;
+                        });
+                      }}
+                    />
                   </div>
-                  <Switch
-                    label="Email notifications"
-                    checked={settings.email.enabled}
-                    disabled={busy}
-                    onChange={(enabled) => {
-                      void act(async () => {
-                        await api.put("/notifications/email", { enabled });
-                        return `Email notifications ${enabled ? "enabled" : "disabled"}.`;
-                      });
-                    }}
-                  />
-                </div>
+                )}
                 {settings.webhooks.map((webhook) => (
                   <div key={webhook.id} className="rounded-lg border border-zinc-200 p-3.5">
                     <div className="flex items-start justify-between gap-3">

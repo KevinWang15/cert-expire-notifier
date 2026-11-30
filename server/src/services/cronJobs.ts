@@ -2,15 +2,7 @@ import cron from "node-cron";
 import axios from "axios";
 import prisma from "../prisma";
 import { updateDomainCertificateState } from "./domainCertificateState";
-import { sendNotification } from "./notificationService";
-import {
-  buildCertificateNotificationEmail,
-  domainsExpiringBy,
-  domainsWithCheckFailures,
-  MS_PER_DAY,
-  hasSentCertificateNotificationToday,
-} from "./certificateNotifications";
-import { resolveNotificationThresholdDays } from "./notificationSettings";
+import { evaluateCertificateAlerts } from "./evaluateCertificateAlerts";
 import { getNextCronRun } from "../utils/cronSchedule";
 
 const CHECK_ALL_CONCURRENCY = 10;
@@ -41,96 +33,19 @@ async function checkAllCerts(): Promise<void> {
 }
 
 async function sendCertificateNotifications(): Promise<void> {
-  console.log("[CronJob] Checking for certificate alerts to notify...");
-
   const users = await prisma.user.findMany({
-    where: {
-      emailVerifiedAt: { not: null },
-      domains: {
-        some: {
-          OR: [{ certExpiresAt: { not: null }, certError: null }, { certError: { not: null } }],
-        },
-      },
-    },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      notificationThresholdDays: true,
-      domains: {
-        where: {
-          OR: [{ certExpiresAt: { not: null }, certError: null }, { certError: { not: null } }],
-        },
-        orderBy: [{ certExpiresAt: "asc" }, { domain: "asc" }],
-        select: {
-          domain: true,
-          certExpiresAt: true,
-          certIp: true,
-          notes: true,
-          certError: true,
-        },
-      },
-    },
+    where: { emailVerifiedAt: { not: null }, domains: { some: {} } },
+    select: { id: true },
   });
-
-  if (users.length === 0) {
-    console.log("[CronJob] No verified users with certificate data found");
-    return;
-  }
-
-  let sentCount = 0;
-
-  for (const user of users) {
-    const thresholdDays = resolveNotificationThresholdDays(user.notificationThresholdDays);
-    const thresholdDate = new Date(Date.now() + thresholdDays * MS_PER_DAY);
-    const expiringDomains = domainsExpiringBy(user.domains, thresholdDate);
-    const failedDomains = domainsWithCheckFailures(user.domains);
-
-    if (expiringDomains.length === 0 && failedDomains.length === 0) {
-      continue;
-    }
-
+  for (const { id } of users) {
     try {
-      if (await hasSentCertificateNotificationToday(user.id)) {
-        console.log(`[CronJob] Already sent certificate alert to ${user.email} today, skipping`);
-        continue;
+      const result = await evaluateCertificateAlerts(id);
+      if (result === "sent" || result === "undelivered") {
+        console.log(`[CronJob] Account ${id} certificate notification: ${result}`);
       }
-
-      const email = await buildCertificateNotificationEmail({
-        user,
-        expiringDomains,
-        failedDomains,
-        thresholdDays,
-      });
-
-      const result = await sendNotification({
-        userId: user.id,
-        to: user.email,
-        subject: email.subject,
-        purpose: "CERT_ALERT",
-        domains: email.domainNames,
-        preview: email.preview,
-        html: email.html,
-        text: email.text,
-        shortText: email.shortText,
-      });
-
-      if (!result.sent) {
-        console.log(`[CronJob] No successful certificate alert delivery for user ${user.id}`);
-        continue;
-      }
-
-      sentCount += 1;
-      console.log(
-        `[CronJob] Sent certificate alert to ${user.email} for ${expiringDomains.length} expiring domains and ${failedDomains.length} failed checks using ${thresholdDays}-day window`,
-      );
     } catch (err) {
-      console.error(`[CronJob] Error sending notification to user ${user.id}:`, err);
+      console.error(`[CronJob] Certificate alert evaluation failed for account ${id}:`, err);
     }
-  }
-
-  if (sentCount === 0) {
-    console.log("[CronJob] No certificate alerts needed for this run");
   }
 }
 

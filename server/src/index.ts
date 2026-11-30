@@ -1,4 +1,4 @@
-import "./env";
+import { emailEnabled } from "./env";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
@@ -9,10 +9,17 @@ import { API_PREFIX } from "@shared/config/runtime";
 import { initCronJobs } from "./services/cronJobs";
 import { logCertCheckProxyConfig } from "./services/certChecker";
 
+import { getPublicAppUrl } from "./utils/url";
+import { escapeHtml } from "./utils/html";
+
+const basePath = new URL(getPublicAppUrl()).pathname.replace(/\/+$/, "");
+if (basePath.startsWith("//")) throw new Error("Invalid public application path");
 const app = express();
-app.use(express.json({ limit: "1mb" }));
-app.use(cors({ credentials: true }));
-app.use(API_PREFIX, routes);
+const site = express.Router();
+app.use(basePath || "/", site);
+site.use(express.json({ limit: "1mb" }));
+site.use(cors({ credentials: true }));
+site.use(API_PREFIX, routes);
 
 const candidateStaticDirs = [
   path.resolve(__dirname, "public"),
@@ -21,14 +28,19 @@ const candidateStaticDirs = [
 const staticDir = candidateStaticDirs.find((dir) => fs.existsSync(dir));
 
 if (staticDir) {
-  app.use(express.static(staticDir));
+  const index = fs
+    .readFileSync(path.join(staticDir, "index.html"), "utf8")
+    .replace('data-email-enabled="true"', () => `data-email-enabled="${emailEnabled}"`)
+    .replace('<base href="/"', () => '<base href="' + escapeHtml(basePath + "/") + '"');
+  site.get("/index.html", (_req, res) => res.type("html").send(index));
+  site.use(express.static(staticDir, { index: false, redirect: false }));
 
-  app.get(/.*/, (req, res) => {
+  site.get(/.*/, (req, res) => {
     if (path.extname(req.path)) {
       res.status(404).json({ error: "Not Found" });
       return;
     }
-    res.sendFile("index.html", { root: staticDir });
+    res.type("html").send(index);
   });
 }
 
