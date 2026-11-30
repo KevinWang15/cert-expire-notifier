@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { SHARED_APP_NAME } from "@shared/config/runtime";
+const APP_TITLE = "Cert Expire Notifier";
 
 export function useDocumentTitle(title?: string) {
   useEffect(() => {
-    document.title = title ? title + " | " + SHARED_APP_NAME : SHARED_APP_NAME;
+    document.title = title ? `${title} · ${APP_TITLE}` : APP_TITLE;
   }, [title]);
 }

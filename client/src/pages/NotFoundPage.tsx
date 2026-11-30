@@ -5,16 +5,12 @@ export function NotFoundPage() {
   useDocumentTitle("Not Found");
 
   return (
-    <div className="rounded-lg border border-border bg-background p-4 text-sm">
-      <p className="font-medium">Page not found</p>
-      <p className="mt-2 text-muted-foreground">
-        The route you requested does not exist in this starter app.
-      </p>
-      <Link
-        className="mt-4 inline-flex rounded-md border border-border px-3 py-2 hover:bg-muted"
-        to="/"
-      >
-        Back to home
+    <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 px-4 text-center">
+      <p className="text-sm font-medium text-zinc-500">404</p>
+      <h1 className="mt-2 text-xl font-semibold tracking-tight text-zinc-950">Page not found</h1>
+      <p className="mt-2 text-sm text-zinc-500">This page doesn&apos;t exist or was moved.</p>
+      <Link className="btn btn-secondary mt-6" to="/">
+        Back to dashboard
       </Link>
     </div>
   );

@@ -7,46 +7,41 @@ import {
   useRef,
   type ChangeEvent,
   type FormEvent,
-  type ReactNode,
 } from "react";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/lib/api";
-import { formatDate, formatRelativeDate, getExpiryColor } from "@/lib/utils";
+import { formatDate, formatTimeAgo, getExpiryColor } from "@/lib/utils";
 import { getDomain as getRegistrableDomain } from "tldts";
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  CalendarClock,
+  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
-  Clock,
   Download,
   Edit3,
-  FileText,
-  Filter,
-  Gauge,
   Globe,
-  HelpCircle,
-  Layers,
+  Loader2,
   LogOut,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
   Send,
-  Shield,
-  SlidersHorizontal,
   Trash2,
   Upload,
   X,
-  XCircle,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { NotificationsModal } from "@/components/NotificationsModal";
 import { IpCertificatesBadge } from "@/components/IpCertificatesBadge";
+import { Logo } from "@/components/Logo";
+import { Menu } from "@/components/Menu";
+import { Modal } from "@/components/Modal";
 import type { IpCertificateResult } from "@shared/types/certificates";
 import type { WebhookConfig } from "@shared/types/notifications";
 
@@ -96,7 +91,6 @@ interface StatusMeta {
   tone: string;
   dot: string;
   priority: number;
-  icon: ReactNode;
 }
 
 interface ConfigExportPayload {
@@ -197,7 +191,7 @@ const emailStatusTones: Record<EmailStatus, string> = {
   PENDING: "border-amber-200 bg-amber-50 text-amber-700",
   SENT: "border-emerald-200 bg-emerald-50 text-emerald-700",
   FAILED: "border-rose-200 bg-rose-50 text-rose-700",
-  SKIPPED: "border-slate-200 bg-slate-50 text-slate-600",
+  SKIPPED: "border-zinc-200 bg-zinc-50 text-zinc-600",
 };
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
@@ -218,7 +212,7 @@ const sortLabels: Record<SortBy, string> = {
   daysLeft: "Days left",
   lastChecked: "Last checked",
   issuer: "Issuer",
-  status: "Risk status",
+  status: "Status",
   created: "Date added",
   notesLength: "Notes length",
 };
@@ -274,6 +268,14 @@ function pluralize(count: number, singular: string, plural = singular + "s"): st
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+function formatDay(date: string): string {
+  return new Date(date).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 function stripMarkdown(value: string): string {
   return value
     .replace(/[`*_~>#-]/g, " ")
@@ -288,11 +290,10 @@ function getStatusMeta(domain: Domain): StatusMeta {
   if (domain.certError) {
     return {
       key: "error",
-      label: "Error",
-      tone: "border-rose-200 bg-rose-50 text-rose-700",
+      label: "Check failed",
+      tone: "bg-rose-50 text-rose-700 ring-rose-600/20",
       dot: "bg-rose-500",
       priority: statusOrder.error,
-      icon: <XCircle className="h-3.5 w-3.5" />,
     };
   }
 
@@ -300,10 +301,9 @@ function getStatusMeta(domain: Domain): StatusMeta {
     return {
       key: "unknown",
       label: "Unknown",
-      tone: "border-slate-200 bg-slate-50 text-slate-600",
-      dot: "bg-slate-400",
+      tone: "bg-zinc-50 text-zinc-600 ring-zinc-500/20",
+      dot: "bg-zinc-400",
       priority: statusOrder.unknown,
-      icon: <HelpCircle className="h-3.5 w-3.5" />,
     };
   }
 
@@ -311,10 +311,9 @@ function getStatusMeta(domain: Domain): StatusMeta {
     return {
       key: "expired",
       label: "Expired",
-      tone: "border-red-200 bg-red-50 text-red-700",
+      tone: "bg-red-50 text-red-700 ring-red-600/20",
       dot: "bg-red-500",
       priority: statusOrder.expired,
-      icon: <AlertTriangle className="h-3.5 w-3.5" />,
     };
   }
 
@@ -322,31 +321,28 @@ function getStatusMeta(domain: Domain): StatusMeta {
     return {
       key: "critical",
       label: "Critical",
-      tone: "border-orange-200 bg-orange-50 text-orange-700",
+      tone: "bg-orange-50 text-orange-700 ring-orange-600/20",
       dot: "bg-orange-500",
       priority: statusOrder.critical,
-      icon: <AlertTriangle className="h-3.5 w-3.5" />,
     };
   }
 
   if (daysLeft <= 30) {
     return {
       key: "warning",
-      label: "Warning",
-      tone: "border-amber-200 bg-amber-50 text-amber-700",
+      label: "Expiring soon",
+      tone: "bg-amber-50 text-amber-800 ring-amber-600/25",
       dot: "bg-amber-500",
       priority: statusOrder.warning,
-      icon: <CalendarClock className="h-3.5 w-3.5" />,
     };
   }
 
   return {
     key: "healthy",
     label: "Healthy",
-    tone: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    tone: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
     dot: "bg-emerald-500",
     priority: statusOrder.healthy,
-    icon: <CheckCircle2 className="h-3.5 w-3.5" />,
   };
 }
 
@@ -562,17 +558,6 @@ function buildDomainGroups(
     .sort((left, right) => compareGroups(left, right, sortBy, sortDirection));
 }
 
-function getExpiryProgress(domain: Domain): number {
-  const daysLeft = getDaysUntilExpiry(domain);
-  if (daysLeft === null) {
-    return 8;
-  }
-  if (daysLeft <= 0) {
-    return 100;
-  }
-  return Math.max(8, Math.min(100, Math.round(((90 - Math.min(daysLeft, 90)) / 90) * 100)));
-}
-
 function getGroupStats(domains: Domain[]) {
   const statuses = domains.map(getStatusMeta);
   const expiringSoon = domains.filter((domain) => {
@@ -605,17 +590,13 @@ function defaultSortDirection(sortBy: SortBy): SortDirection {
 
 function SortIcon({ active, direction }: { active: boolean; direction: SortDirection }) {
   if (!active) {
-    return <ArrowUpDown className="h-3.5 w-3.5 opacity-40" />;
+    return <ArrowUpDown className="h-3 w-3 opacity-40" />;
   }
-  return direction === "asc" ? (
-    <ArrowUp className="h-3.5 w-3.5" />
-  ) : (
-    <ArrowDown className="h-3.5 w-3.5" />
-  );
+  return direction === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />;
 }
 
 export default function DashboardPage() {
-  useDocumentTitle("Dashboard");
+  useDocumentTitle("Certificates");
   const { user, logout } = useAuth();
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [domains, setDomains] = useState<Domain[]>([]);
@@ -675,13 +656,6 @@ export default function DashboardPage() {
   const [showEmailDebug, setShowEmailDebug] = useState(() =>
     window.location.hash.includes("debug-email"),
   );
-  const filterLabelClass =
-    "mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500";
-  const filterSelectClass =
-    "h-11 w-full appearance-none rounded-2xl border border-slate-200 bg-white px-4 pr-10 text-sm text-slate-800 outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-200";
-  const filterCaretClass =
-    "pointer-events-none absolute inset-y-0 right-3 flex items-center text-slate-400";
-
   const fetchDomains = useCallback(async () => {
     try {
       const data = await api.get<{ domains: Domain[] }>("/domains");
@@ -1191,33 +1165,33 @@ export default function DashboardPage() {
     });
   };
 
-  const renderAlert = (
+  const renderToast = (
     result: { type: "success" | "error"; message: string },
     onDismiss: () => void,
   ) => (
-    <div className="mx-auto max-w-[1500px] px-4 pt-3 sm:px-6 lg:px-8">
-      <div
-        className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-sm shadow-sm ${
-          result.type === "success"
-            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-            : "border-rose-200 bg-rose-50 text-rose-700"
-        }`}
+    <div
+      role={result.type === "error" ? "alert" : "status"}
+      className="pointer-events-auto flex w-full max-w-sm items-start gap-2.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-3 text-sm text-zinc-800 shadow-lg shadow-zinc-900/10 animate-in fade-in-0 slide-in-from-bottom-2"
+    >
+      {result.type === "success" ? (
+        <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none text-emerald-600" />
+      ) : (
+        <AlertTriangle className="mt-0.5 h-4 w-4 flex-none text-rose-600" />
+      )}
+      <span className="min-w-0 flex-1">{result.message}</span>
+      <button
+        onClick={onDismiss}
+        className="-m-1 rounded p-1 text-zinc-400 hover:text-zinc-700"
+        aria-label="Dismiss"
       >
-        <span>{result.message}</span>
-        <button
-          onClick={onDismiss}
-          className="rounded-full p-1 hover:bg-white/70"
-          aria-label="Dismiss alert"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+        <X className="h-4 w-4" />
+      </button>
     </div>
   );
 
   const renderEmailStatusPill = (status: EmailStatus) => (
     <span
-      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${emailStatusTones[status]}`}
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${emailStatusTones[status]}`}
     >
       {emailStatusLabels[status]}
     </span>
@@ -1227,9 +1201,9 @@ export default function DashboardPage() {
     const status = getStatusMeta(domain);
     return (
       <span
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs font-semibold ${status.tone}`}
+        className={`inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs font-medium ring-1 ring-inset ${status.tone}`}
       >
-        {status.icon}
+        <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
         {status.label}
       </span>
     );
@@ -1239,7 +1213,9 @@ export default function DashboardPage() {
     <button
       type="button"
       onClick={() => updateSort(field)}
-      className={`inline-flex items-center gap-1 text-left font-semibold text-slate-600 transition hover:text-slate-950 ${className}`}
+      className={`inline-flex items-center gap-1 text-left font-medium transition hover:text-zinc-900 ${
+        sortBy === field ? "text-zinc-900" : ""
+      } ${className}`}
     >
       {label}
       <SortIcon active={sortBy === field} direction={sortDirection} />
@@ -1249,29 +1225,28 @@ export default function DashboardPage() {
   const renderDomainRows = (rows: Domain[]) =>
     rows.map((domain) => {
       const status = getStatusMeta(domain);
-      const baseDomain = getBaseDomain(domain.domain);
       const daysLeft = getDaysUntilExpiry(domain);
-      const checkedAge = getAgeInDays(domain.lastCheckedAt);
       const noteText = domain.notes ? stripMarkdown(domain.notes) : "";
       const notesExpanded = expandedNotes.has(domain.id);
       const isEditing = editingId === domain.id;
 
       return (
-        <tbody key={domain.id} className="divide-y divide-slate-100">
-          <tr className="group bg-white/85 transition hover:bg-slate-50/90">
-            <td className="px-4 py-2.5 align-top">
-              <div className="min-w-0">
-                <div className="flex items-center gap-3">
-                  <span className={`h-2.5 w-2.5 flex-none rounded-full ${status.dot}`} />
-                  <span className="truncate font-semibold text-slate-950">{domain.domain}</span>
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 pl-[1.375rem] text-xs text-slate-500">
-                  <span>{baseDomain}</span>
-                  <span>Added {formatDate(domain.createdAt)}</span>
-                </div>
+        <tbody key={domain.id}>
+          <tr className="group border-t border-zinc-100 transition-colors hover:bg-zinc-50/70">
+            <td className="py-3 pl-4 pr-3 align-middle sm:pl-5">
+              <div
+                className="truncate font-medium text-zinc-900"
+                title={`${domain.domain} · added ${formatDate(domain.createdAt)}`}
+              >
+                {domain.domain}
               </div>
+              {groupMode === "none" ? (
+                <div className="mt-0.5 truncate text-xs text-zinc-500">
+                  {getBaseDomain(domain.domain)}
+                </div>
+              ) : null}
             </td>
-            <td className="px-3 py-2.5 align-top">
+            <td className="px-3 py-3 align-middle">
               <div className="flex flex-wrap items-center gap-1.5">
                 {renderStatusPill(domain)}
                 {domain.lastIpResults?.length ? (
@@ -1284,85 +1259,77 @@ export default function DashboardPage() {
                 ) : null}
               </div>
             </td>
-            <td className="px-3 py-2.5 align-top">
-              <div className={`font-semibold ${getExpiryColor(domain.certExpiresAt)}`}>
-                {domain.certExpiresAt ? formatRelativeDate(domain.certExpiresAt) : "Expiry unknown"}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">
-                {domain.certExpiresAt
-                  ? formatDate(domain.certExpiresAt)
-                  : "No certificate data yet"}
-              </div>
-              {domain.certIp ? (
-                <div className="mt-1 break-all text-[11px] text-slate-500">
-                  Earliest: <span className="font-mono">{domain.certIp}</span>
-                </div>
-              ) : null}
-              <div className="mt-2 h-1.5 rounded-full bg-slate-100">
-                <div
-                  className={`h-1.5 rounded-full ${status.dot}`}
-                  style={{ width: `${getExpiryProgress(domain)}%` }}
-                />
-              </div>
-              <div className="mt-1 text-[11px] text-slate-500">
+            <td className="px-3 py-3 align-middle">
+              <div className={`font-medium tabular-nums ${getExpiryColor(domain.certExpiresAt)}`}>
                 {daysLeft === null
-                  ? "Run a check to populate expiry"
-                  : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`}
+                  ? "—"
+                  : daysLeft < 0
+                    ? `Expired ${pluralize(-daysLeft, "day")} ago`
+                    : daysLeft === 0
+                      ? "Today"
+                      : pluralize(daysLeft, "day")}
+              </div>
+              <div className="mt-0.5 text-xs tabular-nums text-zinc-500">
+                {domain.certExpiresAt
+                  ? formatDay(domain.certExpiresAt)
+                  : domain.lastCheckedAt
+                    ? "No certificate"
+                    : "Not checked yet"}
               </div>
             </td>
-            <td className="px-3 py-2.5 align-top">
-              <div className="whitespace-nowrap font-medium tabular-nums text-slate-800">
-                {domain.lastCheckedAt ? formatDate(domain.lastCheckedAt) : "Never checked"}
-              </div>
-              <div className="mt-1 text-xs text-slate-500">
-                {checkedAge === null
-                  ? "Pending first scan"
-                  : checkedAge <= 1
-                    ? "Fresh"
-                    : `${checkedAge} days old`}
-              </div>
+            <td className="px-3 py-3 align-middle">
+              <span
+                className="whitespace-nowrap tabular-nums text-zinc-700"
+                title={domain.lastCheckedAt ? formatDate(domain.lastCheckedAt) : undefined}
+              >
+                {formatTimeAgo(domain.lastCheckedAt)}
+              </span>
             </td>
-            <td className="px-3 py-2.5 align-top">
-              <div className="line-clamp-2 text-sm text-slate-700">
-                {domain.certIssuer || "Unknown issuer"}
+            <td className="px-3 py-3 align-middle">
+              <div className="truncate text-zinc-700" title={domain.certIssuer ?? undefined}>
+                {domain.certIssuer || <span className="text-zinc-400">—</span>}
               </div>
               {domain.certError ? (
-                <div title={domain.certError} className="mt-1 line-clamp-2 text-xs text-rose-600">
+                <div title={domain.certError} className="mt-0.5 truncate text-xs text-rose-600">
                   {domain.certError}
                 </div>
               ) : null}
             </td>
-            <td className="px-3 py-2.5 align-top">
+            <td className="px-3 py-3 align-middle">
               {noteText ? (
                 <button
                   type="button"
                   onClick={() => toggleExpandedNotes(domain.id)}
-                  className="line-clamp-2 text-left text-sm text-slate-700 hover:text-slate-950"
+                  className="block w-full truncate text-left text-zinc-600 hover:text-zinc-950"
                   aria-label={`Expand notes for ${domain.domain}`}
+                  aria-expanded={notesExpanded}
+                  title={noteText}
                 >
                   {noteText}
                 </button>
               ) : (
-                <span className="text-sm text-slate-400">No notes</span>
+                <span className="text-zinc-400">—</span>
               )}
             </td>
-            <td className="whitespace-nowrap px-3 py-2.5 text-right align-top">
-              <div className="flex justify-end gap-1">
+            <td className="whitespace-nowrap py-3 pl-3 pr-4 text-right align-middle sm:pr-5">
+              <div className="flex justify-end gap-0.5 opacity-70 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                 <button
                   onClick={() => {
                     setEditingId(domain.id);
                     setEditNotes(domain.notes || "");
                   }}
-                  className="rounded-lg border border-transparent p-2 text-slate-500 transition hover:border-slate-200 hover:bg-white hover:text-slate-950"
+                  className="icon-btn"
                   aria-label={`Edit notes for ${domain.domain}`}
+                  title="Edit notes"
                 >
                   <Edit3 className="h-4 w-4" />
                 </button>
                 <button
                   onClick={() => handleCheckDomain(domain.id)}
                   disabled={checkingId === domain.id}
-                  className="rounded-lg border border-transparent p-2 text-slate-500 transition hover:border-slate-200 hover:bg-white hover:text-slate-950 disabled:opacity-50"
+                  className="icon-btn"
                   aria-label={`Check certificate for ${domain.domain}`}
+                  title="Check now"
                 >
                   <RefreshCw
                     className={`h-4 w-4 ${checkingId === domain.id ? "animate-spin" : ""}`}
@@ -1370,8 +1337,9 @@ export default function DashboardPage() {
                 </button>
                 <button
                   onClick={() => handleDeleteDomain(domain.id)}
-                  className="rounded-lg border border-transparent p-2 text-slate-500 transition hover:border-rose-100 hover:bg-rose-50 hover:text-rose-600"
+                  className="icon-btn hover:bg-rose-50 hover:text-rose-600"
                   aria-label={`Remove ${domain.domain} from monitoring`}
+                  title="Remove"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -1379,30 +1347,23 @@ export default function DashboardPage() {
             </td>
           </tr>
           {isEditing ? (
-            <tr className="bg-slate-50/80">
-              <td colSpan={7} className="px-3 py-3">
-                <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+            <tr className="bg-zinc-50/70">
+              <td colSpan={7} className="px-4 pb-4 pt-1 sm:px-5">
+                <div className="rounded-lg border border-zinc-200 bg-white p-3 shadow-sm">
                   <div className="mb-2 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-slate-950">Edit renewal notes</p>
-                      <p className="text-xs text-slate-500">
-                        Markdown is supported. Keep runbooks close to the certificate row.
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
+                    <p className="text-sm font-medium text-zinc-900">
+                      Renewal notes <span className="font-normal text-zinc-500">· Markdown</span>
+                    </p>
+                    <div className="flex gap-1.5">
+                      <button onClick={() => setEditingId(null)} className="btn btn-ghost btn-sm">
+                        Cancel
+                      </button>
                       <button
                         onClick={() => handleUpdateNotes(domain.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-950 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800"
+                        className="btn btn-primary btn-sm"
                       >
                         <Check className="h-3.5 w-3.5" />
                         Save
-                      </button>
-                      <button
-                        onClick={() => setEditingId(null)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        Cancel
                       </button>
                     </div>
                   </div>
@@ -1410,31 +1371,25 @@ export default function DashboardPage() {
                     value={editNotes}
                     onChange={(e) => setEditNotes(e.target.value)}
                     rows={5}
-                    className="block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm shadow-inner outline-none transition focus:border-slate-400 focus:bg-white focus:ring-4 focus:ring-slate-200/70"
-                    placeholder="Renewal steps, owner, rotation notes, escalation contacts..."
+                    className="field font-mono text-[13px]"
+                    placeholder="Owner, renewal steps, DNS provider, escalation contacts"
                   />
                 </div>
               </td>
             </tr>
           ) : null}
           {!isEditing && notesExpanded && domain.notes ? (
-            <tr className="bg-slate-50/80">
-              <td colSpan={7} className="px-3 py-3">
-                <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                  <div className="mb-2 flex items-center justify-between">
-                    <div className="inline-flex items-center gap-2 text-sm font-semibold text-slate-950">
-                      <FileText className="h-4 w-4" />
-                      Notes for {domain.domain}
-                    </div>
-                    <button
-                      onClick={() => toggleExpandedNotes(domain.id)}
-                      className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                      aria-label={`Close notes for ${domain.domain}`}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="prose prose-sm max-w-none text-slate-700 prose-headings:text-slate-950 prose-a:text-slate-950 prose-code:text-slate-950">
+            <tr className="bg-zinc-50/70">
+              <td colSpan={7} className="px-4 pb-4 pt-1 sm:px-5">
+                <div className="relative rounded-lg border border-zinc-200 bg-white px-4 py-3 shadow-sm">
+                  <button
+                    onClick={() => toggleExpandedNotes(domain.id)}
+                    className="icon-btn absolute right-2 top-2 h-7 w-7"
+                    aria-label={`Close notes for ${domain.domain}`}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                  <div className="prose prose-sm max-w-none pr-8 text-sm text-zinc-700">
                     <ReactMarkdown>{domain.notes}</ReactMarkdown>
                   </div>
                 </div>
@@ -1445,78 +1400,135 @@ export default function DashboardPage() {
       );
     });
 
-  const renderInventoryTable = (rows: Domain[]) => (
-    <div className="overflow-x-auto">
-      <table className="min-w-[1080px] w-full table-fixed border-separate border-spacing-0 text-sm">
-        <colgroup>
-          <col className="w-[19%]" />
-          <col className="w-[8%]" />
-          <col className="w-[15%]" />
-          <col className="w-[13%]" />
-          <col className="w-[20%]" />
-          <col className="w-[18%]" />
-          <col className="w-[7%]" />
-        </colgroup>
-        <thead className="sticky top-0 z-10 bg-slate-50/95 text-xs uppercase tracking-wide text-slate-500 backdrop-blur">
-          <tr>
-            <th className="border-b border-slate-200 px-3 py-3 text-left">
-              {renderSortButton("Domain", "domain")}
-            </th>
-            <th className="border-b border-slate-200 px-3 py-3 text-left">
-              {renderSortButton("Status", "status")}
-            </th>
-            <th className="border-b border-slate-200 px-3 py-3 text-left">
-              {renderSortButton("Expiry", "expiry")}
-            </th>
-            <th className="border-b border-slate-200 px-3 py-3 text-left">
-              {renderSortButton("Checked", "lastChecked")}
-            </th>
-            <th className="border-b border-slate-200 px-3 py-3 text-left">
-              {renderSortButton("Issuer", "issuer")}
-            </th>
-            <th className="border-b border-slate-200 px-3 py-3 text-left">
-              {renderSortButton("Notes", "notesLength")}
-            </th>
-            <th className="border-b border-slate-200 px-3 py-3 text-right">Actions</th>
-          </tr>
-        </thead>
-        {renderDomainRows(rows)}
-      </table>
+  const renderGroupHeader = (group: DomainGroup) => {
+    const groupStats = getGroupStats(group.allDomains);
+    const issues = groupStats.errors + groupStats.expired;
+    return (
+      <tbody key={`group-${group.key}`}>
+        <tr className="border-t border-zinc-200 bg-zinc-50/80">
+          <td colSpan={7} className="px-4 py-2 sm:px-5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+              <span className="flex items-center gap-2 font-semibold text-zinc-900">
+                <span className={`h-2 w-2 rounded-full ${groupStats.risk.dot}`} />
+                {group.key}
+              </span>
+              <span className="text-zinc-500">
+                {pluralize(group.allDomains.length, "domain")}
+                {groupStats.expiringSoon ? ` · ${groupStats.expiringSoon} expiring soon` : ""}
+                {issues ? ` · ${pluralize(issues, "issue")}` : ""}
+              </span>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    );
+  };
+
+  const filterSelect = (
+    label: string,
+    value: string,
+    onChange: (value: string) => void,
+    options: Array<[string, string]>,
+  ) => (
+    <div className="relative">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`h-8 w-full appearance-none truncate sm:w-auto sm:max-w-[220px] rounded-md border bg-white pl-2.5 pr-7 text-[13px] shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 ${
+          value === options[0][0]
+            ? "border-zinc-200 text-zinc-600"
+            : "border-zinc-300 font-medium text-zinc-900"
+        }`}
+      >
+        {options.map(([optionValue, optionLabel]) => (
+          <option key={optionValue} value={optionValue}>
+            {optionLabel}
+          </option>
+        ))}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
     </div>
   );
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-white">
-        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/10 px-5 py-4 shadow-2xl backdrop-blur">
-          <RefreshCw className="h-5 w-5 animate-spin" />
-          <span className="text-sm font-medium">Loading certificate inventory...</span>
-        </div>
+      <div className="flex min-h-screen items-center justify-center bg-zinc-50">
+        <Loader2 className="h-5 w-5 animate-spin text-zinc-400" aria-label="Loading" />
       </div>
     );
   }
 
+  const nearest = dashboardStats.minDays;
+  const stats: Array<{ label: string; value: string | number; sub: string; tone?: string }> = [
+    {
+      label: "Domains",
+      value: domains.length,
+      sub: pluralize(baseDomainOptions.length, "base domain"),
+    },
+    {
+      label: "Critical",
+      value: dashboardStats.criticalCount,
+      sub: "Expire within 7 days",
+      tone: dashboardStats.criticalCount ? "text-orange-600" : undefined,
+    },
+    {
+      label: "Expiring soon",
+      value: dashboardStats.expiringCount,
+      sub: `Within ${effectiveAlertWindow} days`,
+      tone: dashboardStats.expiringCount ? "text-amber-600" : undefined,
+    },
+    {
+      label: "Failing",
+      value: dashboardStats.errorCount + dashboardStats.expiredCount,
+      sub: `${pluralize(dashboardStats.errorCount, "error")} · ${dashboardStats.expiredCount} expired`,
+      tone: dashboardStats.errorCount + dashboardStats.expiredCount ? "text-rose-600" : undefined,
+    },
+    {
+      label: "Checked",
+      value: `${dashboardStats.checkedCount}/${domains.length}`,
+      sub: dashboardStats.latestCheck
+        ? `Last ${formatTimeAgo(dashboardStats.latestCheck).toLowerCase()}`
+        : "No checks yet",
+    },
+    {
+      label: "Next expiry",
+      value:
+        nearest === null
+          ? "—"
+          : nearest < 0
+            ? "Expired"
+            : nearest === 0
+              ? "Today"
+              : pluralize(nearest, "day"),
+      sub:
+        nearest !== null && nearest < 0
+          ? `${pluralize(-nearest, "day")} ago`
+          : dashboardStats.unknownCount
+            ? `${dashboardStats.unknownCount} without data`
+            : "Earliest certificate",
+      tone: nearest !== null && nearest <= 7 ? "text-rose-600" : undefined,
+    },
+  ];
+
+  const toasts = [
+    testEmailResult
+      ? { key: "test", result: testEmailResult, clear: () => setTestEmailResult(null) }
+      : null,
+    domainActionResult
+      ? { key: "domain", result: domainActionResult, clear: () => setDomainActionResult(null) }
+      : null,
+    configActionResult
+      ? { key: "config", result: configActionResult, clear: () => setConfigActionResult(null) }
+      : null,
+  ].filter((toast) => toast !== null);
+
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-950">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-950/95 text-white shadow-2xl backdrop-blur supports-[backdrop-filter]:bg-slate-950/85">
-        <div className="mx-auto flex max-w-[1500px] flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cyan-400/15 ring-1 ring-cyan-300/20">
-              <Shield className="h-6 w-6 text-cyan-200" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight">Cert Expire Notifier</h1>
-                <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-cyan-100">
-                  Command center
-                </span>
-              </div>
-              <p className="text-xs text-slate-300">
-                Dense SSL inventory, renewal runbooks, and notification controls.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+    <div className="min-h-screen bg-zinc-50 text-zinc-950">
+      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/80 backdrop-blur-md supports-[backdrop-filter]:bg-white/70">
+        <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <Logo compact />
+          <div className="flex items-center gap-1.5">
             <input
               ref={importInputRef}
               type="file"
@@ -1527,157 +1539,127 @@ export default function DashboardPage() {
             <button
               onClick={handleRefreshAllDomains}
               disabled={refreshingAll}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/10 disabled:opacity-50"
-              title="Run certificate checks for all monitored domains now"
+              className="btn btn-secondary btn-sm"
+              title="Check certificates for all domains now"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshingAll ? "animate-spin" : ""}`} />
-              {refreshingAll ? "Scanning" : "Refresh"}
-            </button>
-            <button
-              onClick={handleExportConfig}
-              disabled={exportLoading || importLoading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/10 disabled:opacity-50"
-              title="Download your current configuration as JSON"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {exportLoading ? "Exporting" : "Export"}
-            </button>
-            <button
-              onClick={handleImportClick}
-              disabled={importLoading || exportLoading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/10 disabled:opacity-50"
-              title="Upload a JSON backup to restore your configuration"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              {importLoading ? "Importing" : "Import"}
+              <span className="hidden sm:inline">{refreshingAll ? "Checking…" : "Check all"}</span>
             </button>
             <button
               onClick={() => setNotificationsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/10"
+              className="btn btn-secondary btn-sm"
+              aria-label="Notifications"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Notifications
+              <Bell className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Notifications</span>
             </button>
-            <button
-              onClick={handleTestEmail}
-              disabled={testEmailLoading}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-300 px-3 py-2 text-xs font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:bg-cyan-200 disabled:opacity-50"
-              title="Send a test email to verify your notification settings"
-            >
-              <Send className="h-3.5 w-3.5" />
-              {testEmailLoading ? "Sending" : "Test email"}
-            </button>
-            <div className="hidden h-6 w-px bg-white/10 sm:block" />
-            <span className="max-w-[220px] truncate text-xs text-slate-300">{user?.email}</span>
-            <button
-              onClick={logout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-white/10"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Logout
-            </button>
+            <Menu
+              triggerLabel="More actions"
+              triggerClassName="icon-btn border border-zinc-200 bg-white shadow-sm"
+              trigger={<MoreHorizontal className="h-4 w-4" />}
+              items={[
+                {
+                  label: testEmailLoading ? "Sending test email…" : "Send test email",
+                  icon: <Send className="h-3.5 w-3.5" />,
+                  onSelect: handleTestEmail,
+                  disabled: testEmailLoading,
+                },
+                {
+                  label: exportLoading ? "Exporting…" : "Export configuration",
+                  icon: <Download className="h-3.5 w-3.5" />,
+                  onSelect: handleExportConfig,
+                  disabled: exportLoading || importLoading,
+                },
+                {
+                  label: importLoading ? "Importing…" : "Import configuration",
+                  icon: <Upload className="h-3.5 w-3.5" />,
+                  onSelect: handleImportClick,
+                  disabled: importLoading || exportLoading,
+                },
+              ]}
+            />
+            <div className="mx-1 h-5 w-px bg-zinc-200" />
+            <Menu
+              triggerLabel="Account"
+              triggerClassName="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-100 text-[13px] font-semibold uppercase text-zinc-700 ring-1 ring-zinc-200 transition hover:bg-zinc-200"
+              trigger={(user?.name || user?.email || "?").slice(0, 1)}
+              header={
+                <>
+                  {user?.name ? <p className="font-medium text-zinc-900">{user.name}</p> : null}
+                  <p className="truncate text-zinc-500">{user?.email}</p>
+                </>
+              }
+              items={[
+                { label: "Sign out", icon: <LogOut className="h-3.5 w-3.5" />, onSelect: logout },
+              ]}
+            />
           </div>
         </div>
       </header>
 
       <NotificationsModal open={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
 
-      {testEmailResult ? renderAlert(testEmailResult, () => setTestEmailResult(null)) : null}
-      {domainActionResult
-        ? renderAlert(domainActionResult, () => setDomainActionResult(null))
-        : null}
-      {configActionResult
-        ? renderAlert(configActionResult, () => setConfigActionResult(null))
-        : null}
+      {toasts.length ? (
+        <div className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:left-auto">
+          {toasts.map((toast) => (
+            <div key={toast.key} className="contents">
+              {renderToast(toast.result, toast.clear)}
+            </div>
+          ))}
+        </div>
+      ) : null}
 
-      <main className="mx-auto max-w-[1500px] px-4 py-5 sm:px-6 lg:px-8">
-        <section className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-          <div className="rounded-3xl border border-white bg-white/90 p-4 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-slate-500">
-              <span>Total</span>
-              <Globe className="h-4 w-4 text-slate-400" />
-            </div>
-            <p className="mt-2 text-3xl font-black tracking-tight">{domains.length}</p>
-            <p className="mt-1 text-xs text-slate-500">
-              {pluralize(baseDomainOptions.length, "base domain")}
+      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-950">Certificates</h1>
+            <p className="mt-1 text-sm text-zinc-500">
+              {hasActiveFilters
+                ? `Showing ${filteredDomains.length} of ${pluralize(domains.length, "domain")}`
+                : `TLS certificates for ${pluralize(domains.length, "domain")}, checked on a schedule`}
             </p>
           </div>
-          <div className="rounded-3xl border border-orange-100 bg-white/90 p-4 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-orange-600">
-              <span>Critical</span>
-              <AlertTriangle className="h-4 w-4" />
+          <button onClick={() => setShowAddForm(true)} className="btn btn-primary">
+            <Plus className="h-4 w-4" />
+            Add domain
+          </button>
+        </div>
+
+        <section className="card mb-6 grid grid-cols-2 overflow-hidden sm:grid-cols-3 xl:grid-cols-6">
+          {stats.map((stat) => (
+            <div
+              key={stat.label}
+              className="-ml-px -mt-px border-l border-t border-zinc-100 px-4 py-3.5 sm:px-5"
+            >
+              <p className="text-[13px] font-medium text-zinc-500">{stat.label}</p>
+              <p
+                className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums ${stat.tone ?? "text-zinc-950"}`}
+              >
+                {stat.value}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-zinc-500">{stat.sub}</p>
             </div>
-            <p className="mt-2 text-3xl font-black tracking-tight text-orange-600">
-              {dashboardStats.criticalCount}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">within 7 days</p>
-          </div>
-          <div className="rounded-3xl border border-amber-100 bg-white/90 p-4 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-amber-600">
-              <span>Expiring</span>
-              <CalendarClock className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-3xl font-black tracking-tight text-amber-600">
-              {dashboardStats.expiringCount}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">within {effectiveAlertWindow} days</p>
-          </div>
-          <div className="rounded-3xl border border-rose-100 bg-white/90 p-4 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-rose-600">
-              <span>Failures</span>
-              <XCircle className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-3xl font-black tracking-tight text-rose-600">
-              {dashboardStats.errorCount + dashboardStats.expiredCount}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              {dashboardStats.errorCount} errors · {dashboardStats.expiredCount} expired
-            </p>
-          </div>
-          <div className="rounded-3xl border border-emerald-100 bg-white/90 p-4 shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-emerald-600">
-              <span>Checked</span>
-              <Gauge className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-3xl font-black tracking-tight text-emerald-600">
-              {dashboardStats.checkedCount}
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              latest {dashboardStats.latestCheck ? formatDate(dashboardStats.latestCheck) : "never"}
-            </p>
-          </div>
-          <div className="rounded-3xl border border-slate-200 bg-slate-950 p-4 text-white shadow-sm">
-            <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-cyan-200">
-              <span>Nearest</span>
-              <Clock className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-3xl font-black tracking-tight">
-              {dashboardStats.minDays === null ? "—" : dashboardStats.minDays}
-            </p>
-            <p className="mt-1 text-xs text-slate-300">
-              days left · {dashboardStats.unknownCount} unknown
-            </p>
-          </div>
+          ))}
         </section>
 
         {showEmailDebug ? (
           <section className="mb-5 grid gap-4 xl:grid-cols-[0.78fr_1.22fr]">
-            <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="rounded-lg border border-zinc-200 bg-white p-5 shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-500">
+                  <div className="inline-flex items-center gap-2 text-[13px] font-medium text-zinc-500">
                     <Send className="h-4 w-4" />
-                    Email center
+                    Email debug
                   </div>
-                  <h2 className="mt-2 text-xl font-black tracking-tight text-slate-950">
+                  <h2 className="mt-2 text-xl font-semibold tracking-tight text-zinc-950">
                     Notification schedule
                   </h2>
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-zinc-500">
                     Preview the next certificate alert before the scheduled cron run sends it.
                   </p>
                 </div>
                 <span
-                  className={`rounded-full border px-2 py-1 text-xs font-bold ${
+                  className={`rounded-full border px-2 py-1 text-xs font-medium ${
                     user?.emailVerifiedAt
                       ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                       : "border-amber-200 bg-amber-50 text-amber-700"
@@ -1688,50 +1670,46 @@ export default function DashboardPage() {
               </div>
 
               <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-2">
-                <div className="rounded-2xl border border-cyan-100 bg-cyan-50 p-3">
-                  <p className="text-xs font-bold uppercase tracking-wide text-cyan-700">
-                    Upcoming
+                <div className="rounded-md border border-cyan-100 bg-cyan-50 p-3">
+                  <p className="text-[13px] font-medium text-cyan-700">Upcoming</p>
+                  <p className="mt-1 text-2xl font-semibold text-cyan-700">
+                    {upcomingEmails.length}
                   </p>
-                  <p className="mt-1 text-2xl font-black text-cyan-700">{upcomingEmails.length}</p>
                   <p className="mt-1 text-[11px] text-cyan-700/75">planned alerts</p>
                 </div>
-                <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-3">
-                  <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Sent</p>
-                  <p className="mt-1 text-2xl font-black text-emerald-700">
+                <div className="rounded-md border border-emerald-100 bg-emerald-50 p-3">
+                  <p className="text-[13px] font-medium text-emerald-700">Sent</p>
+                  <p className="mt-1 text-2xl font-semibold text-emerald-700">
                     {emailSummary?.sent ?? 0}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-rose-100 bg-rose-50 p-3">
-                  <p className="text-xs font-bold uppercase tracking-wide text-rose-700">Failed</p>
-                  <p className="mt-1 text-2xl font-black text-rose-700">
+                <div className="rounded-md border border-rose-100 bg-rose-50 p-3">
+                  <p className="text-[13px] font-medium text-rose-700">Failed</p>
+                  <p className="mt-1 text-2xl font-semibold text-rose-700">
                     {emailSummary?.failed ?? 0}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                    Skipped
-                  </p>
-                  <p className="mt-1 text-2xl font-black text-slate-700">
+                <div className="rounded-md border border-zinc-200 bg-zinc-50 p-3">
+                  <p className="text-[13px] font-medium text-zinc-500">Skipped</p>
+                  <p className="mt-1 text-2xl font-semibold text-zinc-700">
                     {emailSummary?.skipped ?? 0}
                   </p>
                 </div>
               </div>
 
-              <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <div className="mt-4 rounded-md border border-zinc-200 bg-zinc-50 p-4">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <p className="text-xs font-black uppercase tracking-wide text-slate-500">
-                      Alert window
-                    </p>
-                    <p className="mt-1 text-sm text-slate-600">
+                    <p className="text-[13px] font-medium text-zinc-500">Alert window</p>
+                    <p className="mt-1 text-sm text-zinc-600">
                       Admin default: {emailSettings?.adminDefaultThresholdDays ?? 30} days ·
                       Effective:{" "}
-                      <span className="font-black text-slate-950">
+                      <span className="font-semibold text-zinc-950">
                         {emailSettings?.effectiveThresholdDays ?? 30} days
                       </span>
                     </p>
                   </div>
-                  <span className="rounded-full bg-white px-2 py-1 text-[11px] font-bold text-slate-500 ring-1 ring-slate-200">
+                  <span className="rounded-full bg-white px-2 py-1 text-[11px] font-medium text-zinc-500 ring-1 ring-zinc-200">
                     {emailSettings?.userThresholdDays === null ||
                     emailSettings?.userThresholdDays === undefined
                       ? "using default"
@@ -1745,7 +1723,7 @@ export default function DashboardPage() {
                     max={emailSettings?.maxThresholdDays ?? 365}
                     value={thresholdInput}
                     onChange={(event) => setThresholdInput(event.target.value)}
-                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:ring-4 focus:ring-slate-200"
+                    className="h-10 rounded-md border border-zinc-200 bg-white px-3 text-sm outline-none focus:ring-4 focus:ring-zinc-200"
                     placeholder={`Leave blank for default (${emailSettings?.adminDefaultThresholdDays ?? 30})`}
                     aria-label="Override days before expiry notification"
                   />
@@ -1753,7 +1731,7 @@ export default function DashboardPage() {
                     type="button"
                     onClick={handleSaveNotificationThreshold}
                     disabled={settingsSaving || emailScheduleLoading}
-                    className="rounded-xl bg-slate-950 px-3 py-2 text-sm font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                    className="rounded-md bg-zinc-950 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
                   >
                     {settingsSaving ? "Saving" : "Save"}
                   </button>
@@ -1763,24 +1741,24 @@ export default function DashboardPage() {
                     disabled={
                       settingsSaving || emailScheduleLoading || !emailSettings?.userThresholdDays
                     }
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                    className="rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
                   >
                     Use default
                   </button>
                 </div>
-                <p className="mt-2 text-xs text-slate-500">
+                <p className="mt-2 text-xs text-zinc-500">
                   Leave the field blank to inherit the admin-managed default from
                   CERT_EXPIRY_THRESHOLD_DAYS.
                 </p>
               </div>
 
-              <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-3 py-2">
+              <div className="mt-4 overflow-hidden rounded-md border border-zinc-200 bg-white">
+                <div className="flex items-center justify-between gap-3 border-b border-zinc-100 bg-zinc-50 px-3 py-2">
                   <div>
-                    <p className="text-xs font-black uppercase tracking-wide text-slate-500">
+                    <p className="text-[13px] font-medium text-zinc-500">
                       Upcoming certificate alert
                     </p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-zinc-500">
                       Next run {nextEmailRunAt ? formatDate(nextEmailRunAt) : "not calculated"}
                     </p>
                   </div>
@@ -1788,7 +1766,7 @@ export default function DashboardPage() {
                     type="button"
                     onClick={fetchEmailSchedule}
                     disabled={emailScheduleLoading}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
                   >
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${emailScheduleLoading ? "animate-spin" : ""}`}
@@ -1798,13 +1776,13 @@ export default function DashboardPage() {
                 </div>
 
                 {emailScheduleLoading ? (
-                  <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-slate-500">
+                  <div className="flex items-center justify-center gap-2 px-4 py-8 text-sm text-zinc-500">
                     <RefreshCw className="h-4 w-4 animate-spin" />
-                    Calculating upcoming alert...
+                    Calculating upcoming alert…
                   </div>
                 ) : upcomingEmails.length === 0 ? (
-                  <div className="px-4 py-8 text-sm text-slate-500">
-                    <p className="font-semibold text-slate-700">
+                  <div className="px-4 py-8 text-sm text-zinc-500">
+                    <p className="font-semibold text-zinc-700">
                       No expiry notification is currently planned.
                     </p>
                     <p className="mt-1">
@@ -1813,13 +1791,13 @@ export default function DashboardPage() {
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-100">
+                  <div className="divide-y divide-zinc-100">
                     {upcomingEmails.map((email) => (
                       <article key={`${email.toEmail}-${email.plannedFor}`} className="px-4 py-3">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div className="min-w-0">
-                            <h3 className="text-sm font-black text-slate-950">{email.subject}</h3>
-                            <p className="mt-1 text-xs text-slate-500">
+                            <h3 className="text-sm font-semibold text-zinc-950">{email.subject}</h3>
+                            <p className="mt-1 text-xs text-zinc-500">
                               To {email.toEmail} · planned {formatDate(email.plannedFor)} ·{" "}
                               {email.thresholdDays}-day window
                             </p>
@@ -1827,29 +1805,29 @@ export default function DashboardPage() {
                           <button
                             type="button"
                             onClick={() => setSelectedUpcomingEmail(email)}
-                            className="inline-flex items-center justify-center rounded-xl bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                            className="inline-flex items-center justify-center rounded-md bg-zinc-950 px-3 py-2 text-xs font-medium text-white hover:bg-zinc-800"
                           >
                             View email
                           </button>
                         </div>
-                        <p className="mt-2 line-clamp-2 text-xs text-slate-600">{email.preview}</p>
+                        <p className="mt-2 line-clamp-2 text-xs text-zinc-600">{email.preview}</p>
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           {email.domains.slice(0, 5).map((domain) => (
                             <span
                               key={domain.domain}
-                              className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600"
+                              className="rounded-full border border-zinc-200 bg-zinc-50 px-2 py-1 text-[11px] font-semibold text-zinc-600"
                             >
                               {domain.domain} · {domain.daysUntilExpiry}d
                             </span>
                           ))}
                           {email.domains.length > 5 ? (
-                            <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600">
+                            <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2 py-1 text-[11px] font-semibold text-zinc-600">
                               +{email.domains.length - 5} more
                             </span>
                           ) : null}
                         </div>
                         {upcomingEmailNote ? (
-                          <p className="mt-2 rounded-xl bg-cyan-50 px-3 py-2 text-xs text-cyan-800">
+                          <p className="mt-2 rounded-md bg-cyan-50 px-3 py-2 text-xs text-cyan-800">
                             {upcomingEmailNote}
                           </p>
                         ) : null}
@@ -1860,20 +1838,18 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-              <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-4 py-3 sm:px-5">
+            <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-sm">
+              <div className="flex items-center justify-between gap-3 border-b border-zinc-100 bg-zinc-50/80 px-4 py-3 sm:px-5">
                 <div>
-                  <h2 className="text-sm font-black uppercase tracking-wide text-slate-500">
-                    Past email list
-                  </h2>
-                  <p className="text-xs text-slate-500">
+                  <h2 className="text-sm font-semibold text-zinc-500">Email history</h2>
+                  <p className="text-xs text-zinc-500">
                     Showing latest {emailHistory.length} of {emailSummary?.total ?? 0} email events.
                   </p>
                 </div>
                 <button
                   onClick={fetchEmailHistory}
                   disabled={emailHistoryLoading}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${emailHistoryLoading ? "animate-spin" : ""}`}
@@ -1883,44 +1859,44 @@ export default function DashboardPage() {
               </div>
 
               {emailHistoryLoading ? (
-                <div className="flex items-center justify-center gap-2 px-4 py-10 text-sm text-slate-500">
+                <div className="flex items-center justify-center gap-2 px-4 py-10 text-sm text-zinc-500">
                   <RefreshCw className="h-4 w-4 animate-spin" />
-                  Loading email history...
+                  Loading email history…
                 </div>
               ) : emailHistory.length === 0 ? (
-                <div className="px-4 py-10 text-center text-sm text-slate-500">
+                <div className="px-4 py-10 text-center text-sm text-zinc-500">
                   No email events yet. Send a test email or wait for the next alert run.
                 </div>
               ) : (
-                <div className="max-h-[360px] divide-y divide-slate-100 overflow-auto">
+                <div className="max-h-[360px] divide-y divide-zinc-100 overflow-auto">
                   {emailHistory.map((email) => (
                     <article key={email.id} className="px-4 py-3 sm:px-5">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             {renderEmailStatusPill(email.status)}
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                            <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-500">
                               {emailPurposeLabels[email.purpose]}
                             </span>
                           </div>
-                          <h3 className="mt-2 truncate text-sm font-black text-slate-950">
+                          <h3 className="mt-2 truncate text-sm font-semibold text-zinc-950">
                             {email.subject}
                           </h3>
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 text-xs text-zinc-500">
                             To {email.toEmail} · requested {formatDate(email.requestedAt)}
                             {email.sentAt ? ` · sent ${formatDate(email.sentAt)}` : ""}
                           </p>
                         </div>
                       </div>
                       {email.domains ? (
-                        <p className="mt-2 line-clamp-1 text-xs text-slate-600">
+                        <p className="mt-2 line-clamp-1 text-xs text-zinc-600">
                           Domains: {email.domains}
                         </p>
                       ) : email.preview ? (
-                        <p className="mt-2 line-clamp-2 text-xs text-slate-600">{email.preview}</p>
+                        <p className="mt-2 line-clamp-2 text-xs text-zinc-600">{email.preview}</p>
                       ) : null}
                       {email.error ? (
-                        <p className="mt-2 line-clamp-2 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                        <p className="mt-2 line-clamp-2 rounded-md bg-rose-50 px-3 py-2 text-xs text-rose-700">
                           {email.error}
                         </p>
                       ) : null}
@@ -1932,430 +1908,301 @@ export default function DashboardPage() {
           </section>
         ) : null}
 
-        <section className="mb-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 bg-gradient-to-r from-white via-slate-50 to-cyan-50/50 px-4 py-4 sm:px-5">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <div className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-500">
-                  <SlidersHorizontal className="h-4 w-4" />
-                  Control surface
-                </div>
-                <h2 className="mt-1 text-2xl font-black tracking-tight text-slate-950">
-                  Monitored certificate inventory
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Showing {filteredDomains.length} of {domains.length} domains. Sort and filter
-                  across status, issuer, root domain, recency, notes, and expiry windows.
-                </p>
+        <Modal
+          open={showAddForm}
+          onClose={() => {
+            setShowAddForm(false);
+            setAddError("");
+          }}
+          title="Add domain"
+          description="Its certificate is checked on the next scheduled run."
+        >
+          <form onSubmit={handleAddDomain} className="space-y-4">
+            {addError ? (
+              <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                {addError}
               </div>
+            ) : null}
+            <label className="block">
+              <span className="field-label">Domain</span>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={newDomain}
+                onChange={(e) => setNewDomain(e.target.value)}
+                className="field font-mono text-[13px]"
+                placeholder="api.example.com"
+              />
+              <p className="field-hint">
+                Add <code className="font-mono text-zinc-700">:port</code> for a port other than
+                443. To skip DNS, use <code className="font-mono text-zinc-700">host:port:ip</code>;
+                the hostname is still sent for SNI.
+              </p>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Renewal notes{" "}
+                <span className="font-normal text-zinc-400">(optional, Markdown)</span>
+              </span>
+              <textarea
+                value={newNotes}
+                onChange={(e) => setNewNotes(e.target.value)}
+                rows={4}
+                className="field font-mono text-[13px]"
+                placeholder="Owner, renewal command, DNS provider, escalation path"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
               <button
-                onClick={() => setShowAddForm((value) => !value)}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-slate-300 transition hover:bg-slate-800"
+                type="button"
+                onClick={() => {
+                  setShowAddForm(false);
+                  setAddError("");
+                }}
+                className="btn btn-secondary"
               >
-                <Plus className="h-4 w-4" />
-                Add domain
+                Cancel
+              </button>
+              <button type="submit" disabled={addLoading} className="btn btn-primary">
+                {addLoading ? "Adding…" : "Add domain"}
               </button>
             </div>
-          </div>
-
-          {showAddForm ? (
-            <form
-              onSubmit={handleAddDomain}
-              className="border-b border-slate-100 bg-slate-50/80 px-4 py-4 sm:px-5"
-            >
-              {addError ? (
-                <div className="mb-3 rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                  {addError}
-                </div>
-              ) : null}
-              <div className="grid gap-3 lg:grid-cols-[minmax(220px,0.8fr)_minmax(320px,1.6fr)_auto] lg:items-start">
-                <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                    Domain / port
-                  </span>
-                  <input
-                    type="text"
-                    required
-                    value={newDomain}
-                    onChange={(e) => setNewDomain(e.target.value)}
-                    className="mt-1 block w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-200"
-                    placeholder="api.example.com or api.example.com:443:192.0.2.10"
-                  />
-                  <p className="mt-1 text-xs text-slate-500">
-                    To bypass DNS, use curl-style <code>hostname:port:ip</code>. The hostname is
-                    still used for TLS/SNI.
-                  </p>
-                </label>
-                <label className="block">
-                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                    Notes / renewal runbook
-                  </span>
-                  <textarea
-                    value={newNotes}
-                    onChange={(e) => setNewNotes(e.target.value)}
-                    rows={3}
-                    className="mt-1 block w-full rounded-2xl border border-slate-200 bg-white px-3 py-2 font-mono text-sm shadow-sm outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-200"
-                    placeholder="Owner, renewal command, DNS provider, escalation path..."
-                  />
-                </label>
-                <div className="flex gap-2 lg:pt-6">
-                  <button
-                    type="submit"
-                    disabled={addLoading}
-                    className="rounded-2xl bg-cyan-300 px-4 py-2 text-sm font-black text-slate-950 shadow-sm hover:bg-cyan-200 disabled:opacity-50"
-                  >
-                    {addLoading ? "Adding" : "Add"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowAddForm(false);
-                      setAddError("");
-                    }}
-                    className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            </form>
-          ) : null}
-
-          <div className="grid gap-3 border-b border-slate-100 px-4 py-4 sm:px-5 xl:grid-cols-[minmax(260px,1.3fr)_repeat(5,minmax(150px,1fr))]">
-            <label className="block xl:col-span-2">
-              <span className={filterLabelClass}>Search</span>
-              <div className="relative">
-                <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-slate-400">
-                  <Search className="h-4 w-4" />
-                </div>
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:ring-4 focus:ring-slate-200/70"
-                  placeholder="Search domain, issuer, notes, error..."
-                />
-              </div>
-            </label>
-
-            <label className="block">
-              <span className={filterLabelClass}>Status</span>
-              <div className="relative">
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                  className={filterSelectClass}
-                >
-                  <option value="all">All statuses</option>
-                  <option value="error">Connection errors</option>
-                  <option value="expired">Expired</option>
-                  <option value="critical">Critical ≤7d</option>
-                  <option value="warning">Warning ≤30d</option>
-                  <option value="healthy">Healthy</option>
-                  <option value="unknown">Unknown</option>
-                </select>
-                <span className={filterCaretClass}>
-                  <ChevronDown className="h-4 w-4" />
-                </span>
-              </div>
-            </label>
-
-            <label className="block">
-              <span className={filterLabelClass}>Expiry</span>
-              <div className="relative">
-                <select
-                  value={expiryFilter}
-                  onChange={(e) => setExpiryFilter(e.target.value as ExpiryFilter)}
-                  className={filterSelectClass}
-                >
-                  <option value="all">Any expiry</option>
-                  <option value="expired">Expired</option>
-                  <option value="today">Expires today</option>
-                  <option value="7">Next 7 days</option>
-                  <option value="30">Next 30 days</option>
-                  <option value="90">Next 90 days</option>
-                  <option value="valid">Valid &gt; 30 days</option>
-                  <option value="unknown">Unknown</option>
-                </select>
-                <span className={filterCaretClass}>
-                  <ChevronDown className="h-4 w-4" />
-                </span>
-              </div>
-            </label>
-
-            <label className="block">
-              <span className={filterLabelClass}>Issuer</span>
-              <div className="relative">
-                <select
-                  value={issuerFilter}
-                  onChange={(e) => setIssuerFilter(e.target.value)}
-                  className={filterSelectClass}
-                >
-                  <option value="all">Any issuer</option>
-                  {issuerOptions.map((issuer) => (
-                    <option key={issuer} value={issuer}>
-                      {issuer}
-                    </option>
-                  ))}
-                </select>
-                <span className={filterCaretClass}>
-                  <ChevronDown className="h-4 w-4" />
-                </span>
-              </div>
-            </label>
-
-            <label className="block">
-              <span className={filterLabelClass}>Base domain</span>
-              <div className="relative">
-                <select
-                  value={baseDomainFilter}
-                  onChange={(e) => setBaseDomainFilter(e.target.value)}
-                  className={filterSelectClass}
-                >
-                  <option value="all">Any base</option>
-                  {baseDomainOptions.map((baseDomain) => (
-                    <option key={baseDomain} value={baseDomain}>
-                      {baseDomain}
-                    </option>
-                  ))}
-                </select>
-                <span className={filterCaretClass}>
-                  <ChevronDown className="h-4 w-4" />
-                </span>
-              </div>
-            </label>
-          </div>
-
-          <div className="grid gap-3 px-4 py-4 sm:px-5 lg:grid-cols-6">
-            <label className="block">
-              <span className={filterLabelClass}>Checked</span>
-              <div className="relative">
-                <select
-                  value={checkedFilter}
-                  onChange={(e) => setCheckedFilter(e.target.value as CheckedFilter)}
-                  className={filterSelectClass}
-                >
-                  <option value="all">Any recency</option>
-                  <option value="checked">Has check</option>
-                  <option value="unchecked">Never checked</option>
-                  <option value="24h">Fresh ≤24h</option>
-                  <option value="7d">Fresh ≤7d</option>
-                  <option value="stale">Stale / missing</option>
-                </select>
-                <span className={filterCaretClass}>
-                  <ChevronDown className="h-4 w-4" />
-                </span>
-              </div>
-            </label>
-            <label className="block">
-              <span className={filterLabelClass}>Notes</span>
-              <div className="relative">
-                <select
-                  value={notesFilter}
-                  onChange={(e) => setNotesFilter(e.target.value as NotesFilter)}
-                  className={filterSelectClass}
-                >
-                  <option value="all">Any notes</option>
-                  <option value="with">Has notes</option>
-                  <option value="without">Missing notes</option>
-                </select>
-                <span className={filterCaretClass}>
-                  <ChevronDown className="h-4 w-4" />
-                </span>
-              </div>
-            </label>
-            <label className="block">
-              <span className={filterLabelClass}>Type</span>
-              <div className="relative">
-                <select
-                  value={domainTypeFilter}
-                  onChange={(e) => setDomainTypeFilter(e.target.value as DomainTypeFilter)}
-                  className={filterSelectClass}
-                >
-                  <option value="all">Root + subdomain</option>
-                  <option value="root">Root only</option>
-                  <option value="subdomain">Subdomains only</option>
-                </select>
-                <span className={filterCaretClass}>
-                  <ChevronDown className="h-4 w-4" />
-                </span>
-              </div>
-            </label>
-            <label className="block">
-              <span className={filterLabelClass}>Group</span>
-              <div className="relative">
-                <select
-                  value={groupMode}
-                  onChange={(e) => setGroupMode(e.target.value as GroupMode)}
-                  className={filterSelectClass}
-                >
-                  <option value="base">By base domain</option>
-                  <option value="none">Flat table</option>
-                </select>
-                <span className={filterCaretClass}>
-                  <ChevronDown className="h-4 w-4" />
-                </span>
-              </div>
-            </label>
-            <label className="block">
-              <span className={filterLabelClass}>Sort by</span>
-              <div className="relative">
-                <select
-                  value={sortBy}
-                  onChange={(e) => {
-                    const nextSort = e.target.value as SortBy;
-                    setSortBy(nextSort);
-                    setSortDirection(defaultSortDirection(nextSort));
-                  }}
-                  className={filterSelectClass}
-                >
-                  {Object.entries(sortLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <span className={filterCaretClass}>
-                  <ChevronDown className="h-4 w-4" />
-                </span>
-              </div>
-            </label>
-            <div className="flex items-end gap-2">
-              <button
-                onClick={() => setSortDirection((current) => (current === "asc" ? "desc" : "asc"))}
-                className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 hover:bg-slate-50"
-              >
-                {sortDirection === "asc" ? (
-                  <ArrowUp className="h-4 w-4" />
-                ) : (
-                  <ArrowDown className="h-4 w-4" />
-                )}
-                {sortDirection === "asc" ? "Asc" : "Desc"}
-              </button>
-              <button
-                onClick={clearFilters}
-                disabled={!hasActiveFilters}
-                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <Filter className="h-4 w-4" />
-                Clear
-              </button>
-            </div>
-          </div>
-        </section>
+          </form>
+        </Modal>
 
         {domains.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-sm">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-slate-100">
-              <Globe className="h-8 w-8 text-slate-400" />
+          <div className="card flex flex-col items-center px-6 py-16 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100">
+              <Globe className="h-5 w-5 text-zinc-500" />
             </div>
-            <h3 className="mt-4 text-lg font-black text-slate-950">No domains yet</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
-              Add your first domain to begin tracking SSL expiry, issuer data, check freshness, and
-              renewal notes.
+            <h3 className="mt-4 text-sm font-semibold text-zinc-950">No domains yet</h3>
+            <p className="mt-1 max-w-sm text-sm text-zinc-500">
+              Add a domain to start tracking its certificate expiry and issuer.
             </p>
-          </div>
-        ) : filteredDomains.length === 0 ? (
-          <div className="rounded-3xl border border-slate-200 bg-white p-12 text-center shadow-sm">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-slate-100">
-              <Search className="h-8 w-8 text-slate-400" />
-            </div>
-            <h3 className="mt-4 text-lg font-black text-slate-950">No matches</h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">
-              Relax one or more filters to bring domains back into view.
-            </p>
-            <button
-              onClick={clearFilters}
-              className="mt-4 rounded-2xl bg-slate-950 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800"
-            >
-              Clear filters
+            <button onClick={() => setShowAddForm(true)} className="btn btn-primary mt-5">
+              <Plus className="h-4 w-4" />
+              Add domain
             </button>
           </div>
-        ) : groupMode === "none" ? (
-          <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-5">
-              <div>
-                <h3 className="text-sm font-black uppercase tracking-wide text-slate-500">
-                  Flat inventory
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {pluralize(filteredDomains.length, "domain")} sorted by{" "}
-                  {sortLabels[sortBy].toLowerCase()}
-                </p>
-              </div>
-              <Layers className="h-5 w-5 text-slate-400" />
-            </div>
-            {renderInventoryTable(filteredDomains)}
-          </section>
         ) : (
-          <div className="space-y-4">
-            {domainGroups.map((group) => {
-              const groupStats = getGroupStats(group.allDomains);
-              return (
-                <section
-                  key={group.key}
-                  className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"
-                >
-                  <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                    <div className="flex items-start gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <div className={`h-3 w-3 rounded-full ${groupStats.risk.dot}`} />
-                          <h3 className="text-base font-black text-slate-950">{group.key}</h3>
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${groupStats.risk.tone}`}
-                          >
-                            {groupStats.risk.label}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {pluralize(group.allDomains.length, "domain")} · {groupStats.expiringSoon}{" "}
-                          expiring soon · {groupStats.errors} errors · nearest{" "}
-                          {groupStats.minDays === null ? "unknown" : `${groupStats.minDays}d`}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 text-center text-xs sm:min-w-[280px]">
-                      <div className="rounded-2xl bg-white px-3 py-2 ring-1 ring-slate-200">
-                        <div className="font-black text-slate-950">{group.childDomains.length}</div>
-                        <div className="text-slate-500">subdomains</div>
-                      </div>
-                      <div className="rounded-2xl bg-white px-3 py-2 ring-1 ring-slate-200">
-                        <div className="font-black text-amber-600">{groupStats.expiringSoon}</div>
-                        <div className="text-slate-500">≤30d</div>
-                      </div>
-                      <div className="rounded-2xl bg-white px-3 py-2 ring-1 ring-slate-200">
-                        <div className="font-black text-rose-600">
-                          {groupStats.errors + groupStats.expired}
-                        </div>
-                        <div className="text-slate-500">issues</div>
-                      </div>
-                    </div>
+          <section className="card overflow-hidden">
+            <div className="space-y-2.5 border-b border-zinc-200 px-4 py-3 sm:px-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[220px] flex-1 sm:max-w-sm">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    aria-label="Search domains"
+                    className="h-8 w-full rounded-md border border-zinc-200 bg-white pl-8 pr-3 text-[13px] text-zinc-900 shadow-sm outline-none transition placeholder:text-zinc-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                    placeholder="Search domains, issuers, notes"
+                  />
+                </div>
+                <div className="ml-auto flex items-center gap-2">
+                  <div
+                    role="radiogroup"
+                    aria-label="Grouping"
+                    className="flex h-8 items-center rounded-md bg-zinc-100 p-0.5 text-[13px]"
+                  >
+                    {(
+                      [
+                        ["base", "Grouped"],
+                        ["none", "Flat"],
+                      ] as Array<[GroupMode, string]>
+                    ).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        role="radio"
+                        aria-checked={groupMode === mode}
+                        onClick={() => setGroupMode(mode)}
+                        className={`h-7 rounded px-2.5 font-medium transition ${
+                          groupMode === mode
+                            ? "bg-white text-zinc-900 shadow-sm"
+                            : "text-zinc-500 hover:text-zinc-800"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
-                  {renderInventoryTable(group.allDomains)}
-                </section>
-              );
-            })}
-          </div>
+                  <div className="flex items-center">
+                    <div className="relative">
+                      <select
+                        aria-label="Sort by"
+                        value={sortBy}
+                        onChange={(e) => {
+                          const nextSort = e.target.value as SortBy;
+                          setSortBy(nextSort);
+                          setSortDirection(defaultSortDirection(nextSort));
+                        }}
+                        className="h-8 appearance-none rounded-l-md border border-zinc-200 bg-white pl-2.5 pr-7 text-[13px] text-zinc-700 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                      >
+                        {Object.entries(sortLabels).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            Sort: {label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+                    </div>
+                    <button
+                      onClick={() =>
+                        setSortDirection((current) => (current === "asc" ? "desc" : "asc"))
+                      }
+                      className="-ml-px flex h-8 w-8 items-center justify-center rounded-r-md border border-zinc-200 bg-white text-zinc-600 shadow-sm hover:bg-zinc-50"
+                      aria-label={sortDirection === "asc" ? "Sort ascending" : "Sort descending"}
+                      title={sortDirection === "asc" ? "Ascending" : "Descending"}
+                    >
+                      {sortDirection === "asc" ? (
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                {filterSelect("Status", statusFilter, (v) => setStatusFilter(v as StatusFilter), [
+                  ["all", "All statuses"],
+                  ["error", "Check failed"],
+                  ["expired", "Expired"],
+                  ["critical", "Critical (≤ 7 days)"],
+                  ["warning", "Expiring soon (≤ 30 days)"],
+                  ["healthy", "Healthy"],
+                  ["unknown", "Unknown"],
+                ])}
+                {filterSelect("Expiry", expiryFilter, (v) => setExpiryFilter(v as ExpiryFilter), [
+                  ["all", "Any expiry"],
+                  ["expired", "Expired"],
+                  ["today", "Expires today"],
+                  ["7", "Next 7 days"],
+                  ["30", "Next 30 days"],
+                  ["90", "Next 90 days"],
+                  ["valid", "More than 30 days"],
+                  ["unknown", "Unknown"],
+                ])}
+                {filterSelect("Issuer", issuerFilter, setIssuerFilter, [
+                  ["all", "Any issuer"],
+                  ...issuerOptions.map((issuer): [string, string] => [issuer, issuer]),
+                ])}
+                {filterSelect("Base domain", baseDomainFilter, setBaseDomainFilter, [
+                  ["all", "All base domains"],
+                  ...baseDomainOptions.map((base): [string, string] => [base, base]),
+                ])}
+                {filterSelect(
+                  "Last checked",
+                  checkedFilter,
+                  (v) => setCheckedFilter(v as CheckedFilter),
+                  [
+                    ["all", "Any check time"],
+                    ["checked", "Checked"],
+                    ["unchecked", "Never checked"],
+                    ["24h", "Checked in 24 h"],
+                    ["7d", "Checked in 7 days"],
+                    ["stale", "Stale or never"],
+                  ],
+                )}
+                {filterSelect("Notes", notesFilter, (v) => setNotesFilter(v as NotesFilter), [
+                  ["all", "Any notes"],
+                  ["with", "Has notes"],
+                  ["without", "No notes"],
+                ])}
+                {filterSelect(
+                  "Domain type",
+                  domainTypeFilter,
+                  (v) => setDomainTypeFilter(v as DomainTypeFilter),
+                  [
+                    ["all", "All domain types"],
+                    ["root", "Base domains only"],
+                    ["subdomain", "Subdomains only"],
+                  ],
+                )}
+                {hasActiveFilters ? (
+                  <button onClick={clearFilters} className="btn btn-ghost btn-sm">
+                    <X className="h-3.5 w-3.5" />
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {filteredDomains.length === 0 ? (
+              <div className="flex flex-col items-center px-6 py-16 text-center">
+                <Search className="h-5 w-5 text-zinc-400" />
+                <h3 className="mt-3 text-sm font-semibold text-zinc-950">No matching domains</h3>
+                <p className="mt-1 text-sm text-zinc-500">Try a different search or filter.</p>
+                <button onClick={clearFilters} className="btn btn-secondary btn-sm mt-4">
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[980px] table-fixed border-collapse text-sm">
+                  <colgroup>
+                    <col className="w-[21%]" />
+                    <col className="w-[14%]" />
+                    <col className="w-[13%]" />
+                    <col className="w-[10%]" />
+                    <col className="w-[17%]" />
+                    <col className="w-[18%]" />
+                    <col className="w-[112px]" />
+                  </colgroup>
+                  <thead className="text-left text-xs text-zinc-500">
+                    <tr>
+                      <th className="py-2.5 pl-4 pr-3 font-medium sm:pl-5">
+                        {renderSortButton("Domain", "domain")}
+                      </th>
+                      <th className="px-3 py-2.5 font-medium">
+                        {renderSortButton("Status", "status")}
+                      </th>
+                      <th className="px-3 py-2.5 font-medium">
+                        {renderSortButton("Expires", "expiry")}
+                      </th>
+                      <th className="px-3 py-2.5 font-medium">
+                        {renderSortButton("Last checked", "lastChecked")}
+                      </th>
+                      <th className="px-3 py-2.5 font-medium">
+                        {renderSortButton("Issuer", "issuer")}
+                      </th>
+                      <th className="px-3 py-2.5 font-medium">
+                        {renderSortButton("Notes", "notesLength")}
+                      </th>
+                      <th className="py-2.5 pl-3 pr-4 sm:pr-5">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  {groupMode === "none"
+                    ? renderDomainRows(filteredDomains)
+                    : domainGroups.flatMap((group) => [
+                        renderGroupHeader(group),
+                        ...renderDomainRows(group.allDomains),
+                      ])}
+                </table>
+              </div>
+            )}
+          </section>
         )}
       </main>
 
       {selectedUpcomingEmail ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 py-6 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/70 px-4 py-6 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-label="Upcoming certificate alert preview"
         >
-          <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+          <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-4 border-b border-zinc-100 px-5 py-4">
               <div className="min-w-0">
-                <p className="text-xs font-black uppercase tracking-wide text-slate-500">
-                  Planned email preview
-                </p>
-                <h2 className="mt-1 truncate text-lg font-black text-slate-950">
+                <p className="text-[13px] font-medium text-zinc-500">Planned email preview</p>
+                <h2 className="mt-1 truncate text-lg font-semibold text-zinc-950">
                   {selectedUpcomingEmail.subject}
                 </h2>
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-1 text-sm text-zinc-500">
                   To {selectedUpcomingEmail.toEmail} · planned{" "}
                   {formatDate(selectedUpcomingEmail.plannedFor)}
                 </p>
@@ -2364,13 +2211,13 @@ export default function DashboardPage() {
                 ref={modalCloseButtonRef}
                 type="button"
                 onClick={() => setSelectedUpcomingEmail(null)}
-                className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-full p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
                 aria-label="Close email preview"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="border-b border-slate-100 bg-slate-50 px-5 py-3 text-sm text-slate-600">
+            <div className="border-b border-zinc-100 bg-zinc-50 px-5 py-3 text-sm text-zinc-600">
               {selectedUpcomingEmail.domains.length > 0
                 ? `${pluralize(selectedUpcomingEmail.domains.length, "domain")} inside the ${selectedUpcomingEmail.thresholdDays}-day window.`
                 : "No expiring certificates in this alert."}{" "}

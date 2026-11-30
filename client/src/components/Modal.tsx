@@ -39,31 +39,29 @@ export function Modal({ open, onClose, title, description, children, size = "md"
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 px-4 py-10 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-zinc-950/40 px-4 py-[8vh] backdrop-blur-[2px] animate-in fade-in-0"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
       <div
-        className={`relative w-full ${sizeClass[size]} rounded-xl border border-slate-200 bg-white shadow-2xl`}
+        className={`relative w-full ${sizeClass[size]} rounded-xl border border-zinc-200 bg-white shadow-2xl shadow-zinc-950/10 animate-in fade-in-0 zoom-in-95`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+        <div className="flex items-start justify-between gap-4 px-6 pb-1 pt-5">
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-bold text-slate-950">{title}</h2>
-            {description ? (
-              <div className="mt-1 truncate text-sm text-slate-500">{description}</div>
-            ) : null}
+            <h2 className="text-base font-semibold tracking-tight text-zinc-950">{title}</h2>
+            {description ? <div className="mt-1 text-sm text-zinc-500">{description}</div> : null}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-8 w-8 flex-none items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="icon-btn -mr-2 -mt-1 flex-none"
             aria-label="Close"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="px-6 py-5">{children}</div>
+        <div className="px-6 pb-6 pt-4">{children}</div>
       </div>
     </div>
   );

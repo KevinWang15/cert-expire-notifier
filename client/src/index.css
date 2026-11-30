@@ -1,25 +1,27 @@
+@import "@fontsource-variable/inter";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 210 40% 98%;
-    --foreground: 222 47% 11%;
+    --background: 240 10% 98.5%;
+    --foreground: 240 10% 4%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --primary: 222 47% 11%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222 47% 11%;
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 222 47% 11%;
-    --radius: 0.9rem;
+    --card-foreground: 240 10% 4%;
+    --primary: 240 6% 10%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 240 5% 96%;
+    --secondary-foreground: 240 6% 10%;
+    --muted: 240 5% 96%;
+    --muted-foreground: 240 4% 46%;
+    --accent: 240 5% 96%;
+    --accent-foreground: 240 6% 10%;
+    --border: 240 6% 90%;
+    --input: 240 6% 88%;
+    --ring: 221 83% 53%;
+    --radius: 0.5rem;
   }
 
   * {
@@ -34,14 +36,11 @@
   body {
     min-height: 100%;
     margin: 0;
-    background:
-      radial-gradient(circle at top left, rgb(34 211 238 / 0.14), transparent 28rem),
-      radial-gradient(circle at top right, rgb(99 102 241 / 0.12), transparent 24rem),
-      hsl(var(--background));
+    background: hsl(var(--background));
     color: hsl(var(--foreground));
     font-feature-settings:
-      "rlig" 1,
-      "calt" 1;
+      "cv11" 1,
+      "ss01" 1;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -60,15 +59,63 @@
   }
 
   ::selection {
-    background: rgb(103 232 249 / 0.35);
+    background: rgb(59 130 246 / 0.2);
   }
 }
 
 @layer components {
+  .btn {
+    @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .btn-sm {
+    @apply h-8 gap-1.5 px-2.5 text-[13px];
+  }
+
+  .btn-primary {
+    @apply bg-zinc-900 text-white shadow-sm hover:bg-zinc-800;
+  }
+
+  .btn-secondary {
+    @apply border border-zinc-200 bg-white text-zinc-800 shadow-sm hover:bg-zinc-50;
+  }
+
+  .btn-ghost {
+    @apply text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900;
+  }
+
+  .btn-danger {
+    @apply border border-zinc-200 bg-white text-rose-600 shadow-sm hover:border-rose-200 hover:bg-rose-50;
+  }
+
+  .icon-btn {
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50;
+  }
+
+  .field {
+    @apply block h-9 w-full rounded-md border border-zinc-200 bg-white px-3 text-sm text-zinc-900 shadow-sm outline-none transition placeholder:text-zinc-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-zinc-50 disabled:text-zinc-500;
+  }
+
+  textarea.field {
+    @apply h-auto py-2;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-[13px] font-medium text-zinc-700;
+  }
+
+  .field-hint {
+    @apply mt-1.5 text-xs leading-5 text-zinc-500;
+  }
+
+  .card {
+    @apply rounded-lg border border-zinc-200 bg-white shadow-[0_1px_2px_rgb(0_0_0/0.04)];
+  }
+
   .prose :where(h1, h2, h3) {
     margin-top: 0.8rem;
     margin-bottom: 0.35rem;
-    font-weight: 800;
+    font-weight: 600;
   }
 
   .prose :where(p, ul, ol, pre, blockquote) {
@@ -81,16 +128,16 @@
   }
 
   .prose :where(code) {
-    border-radius: 0.45rem;
-    background: rgb(15 23 42 / 0.06);
+    border-radius: 0.3rem;
+    background: rgb(24 24 27 / 0.06);
     padding: 0.1rem 0.3rem;
     font-size: 0.86em;
   }
 
   .prose :where(pre) {
     overflow: auto;
-    border-radius: 0.9rem;
-    background: rgb(15 23 42 / 0.06);
+    border-radius: 0.5rem;
+    background: rgb(24 24 27 / 0.05);
     padding: 0.75rem;
   }
 

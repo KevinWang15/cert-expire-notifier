@@ -102,15 +102,12 @@ export function IpCertificatesBadge({ results, earliestIp, domain, needsAttentio
         onFocus={show}
         onBlur={scheduleClose}
         onClick={show}
-        className={`inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-[11px] font-bold transition-colors ${
+        className={`inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full px-2 text-xs font-medium tabular-nums ring-1 ring-inset transition-colors ${
           needsAttention
-            ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            ? "bg-rose-50 text-rose-700 ring-rose-600/20 hover:bg-rose-100"
+            : "bg-white text-zinc-600 ring-zinc-200 hover:bg-zinc-50"
         }`}
       >
-        <span
-          className={`h-1.5 w-1.5 rounded-full ${needsAttention ? "bg-rose-500" : "bg-emerald-500"}`}
-        />
         {countLabel}
       </button>
       {open
@@ -122,22 +119,20 @@ export function IpCertificatesBadge({ results, earliestIp, domain, needsAttentio
               onMouseEnter={show}
               onMouseLeave={scheduleClose}
               style={{ visibility: "hidden", maxHeight: "calc(100dvh - 24px)" }}
-              className="fixed z-[100] overflow-y-auto rounded-lg border border-slate-200 bg-white text-left shadow-xl"
+              className="fixed z-[100] overflow-y-auto rounded-lg border border-zinc-200 bg-white text-left shadow-lg shadow-zinc-900/10"
             >
-              <div className="sticky top-0 border-b border-slate-100 bg-slate-50 px-3 py-2">
+              <div className="sticky top-0 border-b border-zinc-100 bg-white px-3 py-2.5">
                 <div className="flex items-center justify-between gap-3 text-xs font-semibold">
-                  <span className="text-slate-700">Certificates by IP</span>
-                  <span className={failedCount ? "text-rose-700" : "text-slate-500"}>
-                    {summary}
-                  </span>
+                  <span className="text-zinc-900">Certificates by IP</span>
+                  <span className={failedCount ? "text-rose-700" : "text-zinc-500"}>{summary}</span>
                 </div>
-                <p className="mt-1 break-all text-xs text-slate-500">{domain}</p>
+                <p className="mt-1 break-all text-xs text-zinc-500">{domain}</p>
               </div>
-              <div className="divide-y divide-slate-100 px-3">
+              <div className="divide-y divide-zinc-100 px-3">
                 {sortedResults.map((result) => (
                   <div key={result.ip} className="py-2.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-1.5 font-mono font-semibold text-slate-700">
+                      <span className="flex min-w-0 items-center gap-1.5 font-mono font-medium text-zinc-800">
                         {result.error ? (
                           <AlertTriangle className="h-3.5 w-3.5 flex-none text-rose-600" />
                         ) : (
@@ -148,7 +143,7 @@ export function IpCertificatesBadge({ results, earliestIp, domain, needsAttentio
                         <span className="break-all">{result.ip}</span>
                       </span>
                       {result.ip === earliestIp ? (
-                        <span className="flex-none font-semibold text-amber-700">
+                        <span className="flex-none rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                           Earliest expiry
                         </span>
                       ) : null}
@@ -158,8 +153,8 @@ export function IpCertificatesBadge({ results, earliestIp, domain, needsAttentio
                         <p className={getExpiryColor(result.expiresAt)}>
                           {formatRelativeDate(result.expiresAt)}
                         </p>
-                        <p className="mt-0.5 text-slate-500">{formatDate(result.expiresAt)}</p>
-                        <p className="mt-0.5 break-words text-slate-600">
+                        <p className="mt-0.5 text-zinc-500">{formatDate(result.expiresAt)}</p>
+                        <p className="mt-0.5 break-words text-zinc-600">
                           {result.issuer || "Unknown issuer"}
                         </p>
                       </div>
